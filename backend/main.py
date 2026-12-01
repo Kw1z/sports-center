@@ -1,36 +1,16 @@
-
 from uuid import uuid4
-
-
 from pathlib import Path
 from fastapi.staticfiles import StaticFiles
-
-
 from datetime import datetime, timezone
-
-
 from fastapi.middleware.cors import CORSMiddleware
-
-
-
 from fastapi import FastAPI, HTTPException, Depends, UploadFile, File, Query
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-
-from fastapi.security import (
-    HTTPBearer,
-    HTTPAuthorizationCredentials,
-)
-from pydantic import AwareDatetime
-
 from sqlalchemy import text, select, func, update
-from sqlalchemy.exc import DBAPIError, SQLAlchemyError, IntegrityError
+from sqlalchemy.exc import SQLAlchemyError, IntegrityError
 from sqlalchemy.orm import Session
-
-from jwt.exceptions import InvalidTokenError
-
 from database import engine
-
+from routers import auth, bookings, catalog, schedule
 from models import (
     Role,
     User,
@@ -41,21 +21,10 @@ from models import (
     Session as TrainingSession,
     StaffService,
 )
-
 from schemas import (
-    UserRegister,
-    UserResponse,
-    UserMeResponse,
-    UserPasswordChange,
-    UserLogin,
-    TokenResponse,
-    UserProfileUpdate,
     ServiceResponse,
     SessionResponse,
-    BookingCreate,
     BookingResponse,
-    BookedSessionSummary,
-    MyBookingResponse,
     ServiceCreate,
     ServicePriceUpdate,
     ServiceStatusUpdate,
@@ -77,15 +46,10 @@ from schemas import (
     AdminUserResponse,
     AdminUserStatusUpdate,
     AdminDashboardResponse,
-    TrainerResponse,
 )
-
-from security import (
-    hash_password,
-    verify_password,
-    create_access_token,
-    decode_access_token,
-)
+from security import hash_password
+from dependencies import get_db, get_current_admin
+from session_queries import sessions_query
 
 
 app = FastAPI(
@@ -227,781 +191,6 @@ def database_health():
             status_code=503,
             detail="Не удалось подключиться к PostgreSQL"
         ) from exc
-
-
-def get_db():
-    with Session(engine) as db:
-        yield db
-
-
-@app.post(
-    "/api/auth/register",
-    response_model=UserResponse,
-    status_code=201
-)
-def register_user(
-    data: UserRegister,
-    db: Session = Depends(get_db)
-):
-    # Находим роль обычного клиента
-    client_role = db.scalar(
-        select(Role).where(Role.code == "client")
-    )
-
-    if client_role is None:
-        raise HTTPException(
-            status_code=503,
-            detail="Роль клиента не настроена"
-        )
-
-    # Приводим email к единому формату
-    email = str(data.email).strip().lower()
-
-    # Проверяем, есть ли уже такой пользователь
-    existing_user = db.scalar(
-        select(User).where(
-            func.lower(User.email) == email
-        )
-    )
-
-    if existing_user is not None:
-        raise HTTPException(
-            status_code=409,
-            detail="Пользователь с таким email уже существует"
-        )
-
-    # Создаём нового пользователя
-    new_user = User(
-        role_id=client_role.id,
-        full_name=data.full_name,
-        email=email,
-        password_hash=hash_password(data.password),
-        phone=data.phone,
-        is_active=True,
-        created_at=datetime.now(timezone.utc).replace(
-            tzinfo=None
-        ),
-    )
-
-    db.add(new_user)
-
-    try:
-        db.commit()
-        db.refresh(new_user)
-
-    except IntegrityError as exc:
-        db.rollback()
-        raise HTTPException(
-            status_code=409,
-            detail="Не удалось зарегистрировать пользователя"
-        ) from exc
-
-    return new_user
-
-
-@app.post(
-    "/api/auth/login",
-    response_model=TokenResponse
-)
-def login_user(
-    data: UserLogin,
-    db: Session = Depends(get_db)
-):
-    # Приводим email к единому виду
-    email = str(data.email).strip().lower()
-
-    # Находим пользователя по email
-    user = db.scalar(
-        select(User).where(
-            func.lower(User.email) == email
-        )
-    )
-
-    # Проверяем, что пользователь существует
-    if user is None:
-        raise HTTPException(
-            status_code=401,
-            detail="Неверный email или пароль"
-        )
-
-    # Проверяем правильность пароля
-    if not verify_password(
-        data.password,
-        user.password_hash
-    ):
-        raise HTTPException(
-            status_code=401,
-            detail="Неверный email или пароль"
-        )
-
-    # Проверяем, что аккаунт активен
-    if not user.is_active:
-        raise HTTPException(
-            status_code=401,
-            detail="Неверный email или пароль"
-        )
-
-    
-    access_token = create_access_token(user.id)
-
-    return {
-        "access_token": access_token,
-        "token_type": "bearer"
-    }
-
-
-
-# Схема авторизации Bearer
-bearer_scheme = HTTPBearer(auto_error=False)
-
-
-# Получаем текущего пользователя по токену
-def get_current_user(
-    credentials: HTTPAuthorizationCredentials | None = Depends(
-        bearer_scheme
-    ),
-    db: Session = Depends(get_db),
-):
-    auth_error = HTTPException(
-        status_code=401,
-        detail="Недействительный или отсутствующий токен",
-        headers={"WWW-Authenticate": "Bearer"},
-    )
-
-    if credentials is None:
-        raise auth_error
-
-    try:
-        payload = decode_access_token(
-            credentials.credentials
-        )
-
-        user_id = payload.get("sub")
-
-        if (
-            not isinstance(user_id, str)
-            or not user_id.isdecimal()
-            or int(user_id) <= 0
-        ):
-            raise auth_error
-
-    except InvalidTokenError:
-        raise auth_error
-
-    user = db.get(User, int(user_id))
-
-    if user is None or not user.is_active:
-        raise auth_error
-
-    return user
-
-
-
-@app.get(
-    "/api/auth/me",
-    response_model=UserMeResponse
-)
-def get_my_profile(
-    current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db)
-):
-    role_code = db.scalar(
-        select(Role.code).where(
-            Role.id == current_user.role_id
-        )
-    )
-
-    return UserMeResponse(
-        id=current_user.id,
-        full_name=current_user.full_name,
-        email=current_user.email,
-        phone=current_user.phone,
-        is_active=current_user.is_active,
-        role=role_code,
-    )
-
-
-# Смена пароля текущего пользователя
-@app.patch("/api/auth/password")
-def change_my_password(
-    data: UserPasswordChange,
-    current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db)
-):
-    # Проверяем текущий пароль
-    if not verify_password(
-        data.current_password,
-        current_user.password_hash
-    ):
-        raise HTTPException(
-            status_code=400,
-            detail="Неверный текущий пароль"
-        )
-
-    # Новый пароль должен отличаться от старого
-    if data.current_password == data.new_password:
-        raise HTTPException(
-            status_code=400,
-            detail="Новый пароль должен отличаться от текущего"
-        )
-
-    # Сохраняем только хеш нового пароля
-    current_user.password_hash = hash_password(
-        data.new_password
-    )
-
-    db.commit()
-
-    return {
-        "message": "Пароль успешно изменён"
-    }
-
-
-# Редактирование собственного профиля
-@app.patch(
-    "/api/auth/me",
-    response_model=UserMeResponse
-)
-def update_my_profile(
-    data: UserProfileUpdate,
-    current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db)
-):
-    # Берём только поля, которые пользователь отправил
-    changes = data.model_dump(exclude_unset=True)
-
-    # Изменяем имя
-    if "full_name" in changes:
-        name = changes["full_name"]
-
-        if name is None:
-            raise HTTPException(
-                status_code=422,
-                detail="Имя не может быть пустым"
-            )
-
-        current_user.full_name = name
-
-    # Изменяем email
-    if "email" in changes:
-        if changes["email"] is None:
-            raise HTTPException(
-                status_code=422,
-                detail="Email не может быть пустым"
-            )
-
-        email = str(changes["email"]).strip().lower()
-
-        existing_user = db.scalar(
-            select(User).where(
-                func.lower(User.email) == email,
-                User.id != current_user.id
-            )
-        )
-
-        if existing_user is not None:
-            raise HTTPException(
-                status_code=409,
-                detail="Этот email уже занят"
-            )
-
-        current_user.email = email
-
-    # Изменяем телефон
-    if "phone" in changes:
-        phone = changes["phone"]
-        current_user.phone = (
-            phone.strip() if phone is not None else None
-        )
-
-    # Сохраняем изменения
-    try:
-        db.commit()
-        db.refresh(current_user)
-
-    except IntegrityError as exc:
-        db.rollback()
-        raise HTTPException(
-            status_code=409,
-            detail="Не удалось сохранить email: возможно, он уже занят"
-        ) from exc
-
-    # Получаем роль пользователя
-    role_code = db.scalar(
-        select(Role.code).where(
-            Role.id == current_user.role_id
-        )
-    )
-
-    return UserMeResponse(
-        id=current_user.id,
-        full_name=current_user.full_name,
-        email=current_user.email,
-        phone=current_user.phone,
-        is_active=current_user.is_active,
-        role=role_code,
-    )
-
-
-
-@app.get(
-    "/api/services",
-    response_model=list[ServiceResponse]
-)
-def get_services(db: Session = Depends(get_db)):
-    services = db.scalars(
-        select(Service)
-        .where(Service.is_active.is_(True))
-        .order_by(Service.id)
-    ).all()
-
-    return services
-
-
-@app.get(
-    "/api/services/{service_id}",
-    response_model=ServiceResponse
-)
-def get_service(
-    service_id: int,
-    db: Session = Depends(get_db)
-):
-    service = db.get(Service, service_id)
-
-    if service is None or not service.is_active:
-        raise HTTPException(
-            status_code=404,
-            detail="Услуга не найдена"
-        )
-
-    return service
-
-
-# Общий запрос для получения занятий
-def sessions_query():
-    # Считаем бронирования для каждого занятия.
-    # Отменённые бронирования не занимают места.
-    booked_counts = (
-        select(
-            Booking.session_id,
-            func.count(Booking.id).label("booked_count"),
-        )
-        .where(Booking.status != "cancelled")
-        .group_by(Booking.session_id)
-        .subquery()
-    )
-
-    # Если бронирований нет, считаем, что занято 0 мест.
-    booked_count = func.coalesce(
-        booked_counts.c.booked_count, 0
-    )
-
-    return (
-        select(
-            TrainingSession.id,
-            TrainingSession.service_id,
-            Service.name.label("service_name"),
-            TrainingSession.room_id,
-            Room.name.label("room_name"),
-            TrainingSession.staff_id,
-            Staff.display_name.label("staff_name"),
-            TrainingSession.starts_at,
-            TrainingSession.ends_at,
-            TrainingSession.capacity,
-            TrainingSession.status,
-
-            # Новые поля
-            booked_count.label("booked_count"),
-            (
-                TrainingSession.capacity - booked_count
-            ).label("available_spots"),
-        )
-        .join(
-            Service,
-            TrainingSession.service_id == Service.id
-        )
-        .join(
-            Room,
-            TrainingSession.room_id == Room.id
-        )
-        .outerjoin(
-            Staff,
-            TrainingSession.staff_id == Staff.id
-        )
-        .outerjoin(
-            booked_counts,
-            booked_counts.c.session_id == TrainingSession.id
-        )
-    )
-
-
-
-def session_date_filters(
-    starts_from: AwareDatetime | None = None,
-    starts_before: AwareDatetime | None = None,
-):
-    if (
-        starts_from is not None
-        and starts_before is not None
-        and starts_from >= starts_before
-    ):
-        raise HTTPException(
-            status_code=422,
-            detail="Конец периода должен быть позже начала",
-        )
-
-    filters = []
-    if starts_from is not None:
-        filters.append(TrainingSession.starts_at >= starts_from)
-    if starts_before is not None:
-        filters.append(TrainingSession.starts_at < starts_before)
-    return filters
-
-
-# Получить список предстоящих занятий
-@app.get(
-    "/api/sessions",
-    response_model=list[SessionResponse]
-)
-def get_sessions(
-    date_filters=Depends(session_date_filters),
-    db: Session = Depends(get_db),
-):
-    rows = db.execute(
-        sessions_query()
-        .where(
-            TrainingSession.status == "open",
-            Service.is_active.is_(True),
-            TrainingSession.starts_at >= datetime.now(timezone.utc),
-            *date_filters,
-        )
-        .order_by(TrainingSession.starts_at)
-    ).mappings().all()
-
-    return [dict(row) for row in rows]
-
-
-# Получить одно занятие по ID
-@app.get(
-    "/api/sessions/{session_id}",
-    response_model=SessionResponse
-)
-def get_session(
-    session_id: int,
-    db: Session = Depends(get_db)
-):
-    row = db.execute(
-        sessions_query()
-        .where(
-            TrainingSession.id == session_id,
-            TrainingSession.status == "open",
-            Service.is_active.is_(True),
-            TrainingSession.starts_at >= datetime.now(timezone.utc)
-        )
-    ).mappings().one_or_none()
-
-    if row is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Занятие не найдено"
-        )
-
-    return dict(row)
-
-
-@app.post(
-    "/api/bookings",
-    response_model=BookingResponse,
-    status_code=201
-)
-def create_booking(
-    data: BookingCreate,
-    current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db)
-):
-    # 1. Бронировать могут только клиенты
-    role_code = db.scalar(
-        select(Role.code).where(
-            Role.id == current_user.role_id
-        )
-    )
-
-    if role_code != "client":
-        raise HTTPException(
-            status_code=403,
-            detail="Бронирование доступно только клиентам"
-        )
-
-    # 2. Блокируем занятие на время бронирования
-    # Это защищает от одновременной записи сверх лимита
-    training = db.scalar(
-        select(TrainingSession)
-        .where(TrainingSession.id == data.session_id)
-        .with_for_update()
-    )
-
-    if training is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Занятие не найдено"
-        )
-
-    # 3. Проверяем доступность занятия
-    if (
-        training.status != "open"
-        or training.starts_at <= datetime.now(timezone.utc)
-    ):
-        raise HTTPException(
-            status_code=409,
-            detail="Запись на занятие недоступна"
-        )
-
-    # 4. Проверяем повторную запись клиента
-    duplicate = db.scalar(
-        select(Booking.id).where(
-            Booking.client_id == current_user.id,
-            Booking.session_id == training.id,
-            Booking.status != "cancelled",
-        )
-    )
-
-    if duplicate is not None:
-        raise HTTPException(
-            status_code=409,
-            detail="Вы уже записаны на это занятие"
-        )
-
-    # 5. Считаем занятые места
-    occupied = db.scalar(
-        select(func.count(Booking.id)).where(
-            Booking.session_id == training.id,
-            Booking.status != "cancelled",
-        )
-    )
-
-    if occupied >= training.capacity:
-        raise HTTPException(
-            status_code=409,
-            detail="Свободных мест больше нет"
-        )
-
-    # 6. Получаем актуальную цену услуги
-    service = db.get(Service, training.service_id)
-
-    if service is None or not service.is_active:
-        raise HTTPException(
-            status_code=409,
-            detail="Услуга недоступна"
-        )
-
-    # Сериализуем записи одного клиента на разные занятия, как и в PostgreSQL.
-    client_active = db.scalar(
-        select(User.is_active).where(User.id == current_user.id).with_for_update()
-    )
-    if not client_active:
-        raise HTTPException(status_code=403, detail="Аккаунт недоступен")
-
-    overlapping = db.scalar(
-        select(Booking.id)
-        .join(TrainingSession, TrainingSession.id == Booking.session_id)
-        .where(
-            Booking.client_id == current_user.id,
-            Booking.status != "cancelled",
-            TrainingSession.status != "cancelled",
-            TrainingSession.starts_at < training.ends_at,
-            TrainingSession.ends_at > training.starts_at,
-        )
-        .limit(1)
-    )
-    if overlapping is not None:
-        raise HTTPException(
-            status_code=409,
-            detail="У вас уже есть запись на занятие в это время",
-        )
-
-    # 7. Создаём бронирование
-    booking = Booking(
-        client_id=current_user.id,
-        session_id=training.id,
-        service_id=service.id,
-        price_at_booking=service.price,
-        currency_at_booking=service.currency_code,
-        status="reserved",
-        booked_at=datetime.now(timezone.utc),
-        cancelled_at=None,
-    )
-
-    db.add(booking)
-
-    try:
-        db.commit()
-        db.refresh(booking)
-    except DBAPIError as exc:
-        db.rollback()
-        if not isinstance(exc, IntegrityError) and getattr(exc.orig, "sqlstate", None) != "P0001":
-            raise
-        raise HTTPException(
-            status_code=409,
-            detail="Не удалось создать бронирование"
-        ) from exc
-
-    return booking
-
-
-# Получить бронирования текущего пользователя
-@app.get(
-    "/api/bookings/my",
-    response_model=list[MyBookingResponse]
-)
-def get_my_bookings(
-    current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db)
-):
-    rows = db.execute(
-        select(
-            Booking,
-            Service.name.label("service_name"),
-            Room.name.label("room_name"),
-            Staff.display_name.label("staff_name"),
-            TrainingSession.starts_at,
-            TrainingSession.ends_at,
-            TrainingSession.status,
-        )
-        .join(TrainingSession, TrainingSession.id == Booking.session_id)
-        .join(Service, Service.id == Booking.service_id)
-        .join(Room, Room.id == TrainingSession.room_id)
-        .outerjoin(Staff, Staff.id == TrainingSession.staff_id)
-        .where(Booking.client_id == current_user.id)
-        .order_by(Booking.booked_at.desc())
-    ).mappings().all()
-
-    return [
-        MyBookingResponse(
-            **BookingResponse.model_validate(row[Booking]).model_dump(),
-            session=BookedSessionSummary.model_validate(row),
-        )
-        for row in rows
-    ]
-
-
-# Отмена бронирования текущим пользователем
-@app.patch(
-    "/api/bookings/{booking_id}/cancel",
-    response_model=BookingResponse
-)
-def cancel_booking(
-    booking_id: int,
-    current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db)
-):
-    # 1. Ищем бронирование только текущего клиента
-    booking_ref = db.scalar(
-        select(Booking).where(
-            Booking.id == booking_id,
-            Booking.client_id == current_user.id
-        )
-    )
-
-    if booking_ref is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Бронирование не найдено"
-        )
-
-    # 2. Блокируем занятие, чтобы изменение числа
-    # свободных мест согласовывалось с созданием записей
-    training = db.scalar(
-        select(TrainingSession)
-        .where(TrainingSession.id == booking_ref.session_id)
-        .with_for_update()
-    )
-
-    if training is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Занятие не найдено"
-        )
-
-    # 3. Повторно читаем бронирование под блокировкой
-    booking = db.scalar(
-        select(Booking)
-        .where(
-            Booking.id == booking_id,
-            Booking.client_id == current_user.id
-        )
-        .with_for_update()
-        .execution_options(populate_existing=True)
-    )
-
-    if booking is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Бронирование не найдено"
-        )
-
-    # 4. Проверяем, что запись ещё активна
-    if booking.status != "reserved":
-        raise HTTPException(
-            status_code=409,
-            detail="Бронирование уже нельзя отменить"
-        )
-
-    # 5. Отменять можно только до начала занятия
-    if training.starts_at <= datetime.now(timezone.utc):
-        raise HTTPException(
-            status_code=409,
-            detail="Занятие уже началось или завершилось"
-        )
-
-    # 6. Меняем статус и сохраняем время отмены
-    booking.status = "cancelled"
-    booking.cancelled_at = datetime.now(timezone.utc)
-
-    db.commit()
-    db.refresh(booking)
-
-    return booking
-
-
-# Проверяем, является ли пользователь администратором
-def get_current_admin(
-    current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db)
-):
-    role_code = db.scalar(
-        select(Role.code).where(
-            Role.id == current_user.role_id
-        )
-    )
-
-    if role_code != "admin":
-        raise HTTPException(
-            status_code=403,
-            detail="Доступ только для администратора"
-        )
-
-    return current_user
-
-
-# Проверка доступа для сотрудников
-def get_current_staff(
-    current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db)
-):
-    role_code = db.scalar(
-        select(Role.code).where(
-            Role.id == current_user.role_id
-        )
-    )
-
-    if role_code != "staff":
-        raise HTTPException(
-            status_code=403,
-            detail="Доступ только для сотрудника"
-        )
-
-    return current_user
-
 
 
 # Проверка доступа к административному API
@@ -1446,7 +635,6 @@ def delete_admin_room(
     return None
 
 
-
 # Изменение названия и описания услуги администратором
 @app.patch(
     "/api/admin/services/{service_id}",
@@ -1677,8 +865,6 @@ async def upload_admin_staff_photo(
     return employee
 
 
-
-
 def ensure_trainer_code(employee: Staff):
     profile_text = (employee.direction, employee.specialization, employee.description)
     if (
@@ -1762,7 +948,6 @@ def create_admin_staff(
         ) from exc
 
     return employee
-
 
 
 # Создание учётной записи для существующего тренера
@@ -1866,8 +1051,6 @@ def create_admin_staff_account(
     return employee
 
 
-
-
 # Редактирование сотрудника администратором
 @app.patch(
     "/api/admin/staff/{staff_id}",
@@ -1960,7 +1143,6 @@ def update_admin_staff(
         ) from exc
 
     return employee
-
 
 
 # Назначение услуги сотруднику администратором
@@ -2145,7 +1327,6 @@ def delete_admin_staff_service(
         )
 
     return None
-
 
 
 # Включение и отключение сотрудника администратором
@@ -2472,7 +1653,6 @@ def get_admin_sessions(
     return [dict(row) for row in rows]
 
 
-
 # Редактирование занятия администратором
 @app.patch(
     "/api/admin/sessions/{session_id}",
@@ -2684,8 +1864,6 @@ def update_admin_session(
     return dict(row)
 
 
-
-
 # Изменение статуса занятия администратором
 @app.patch(
     "/api/admin/sessions/{session_id}/status",
@@ -2895,7 +2073,6 @@ def delete_admin_session(
     return None
 
 
-
 # Просмотр всех бронирований администратором
 @app.get(
     "/api/admin/bookings",
@@ -2914,7 +2091,6 @@ def get_admin_bookings(
     ).all()
 
     return bookings
-
 
 
 # Отмена бронирования администратором
@@ -2998,7 +2174,6 @@ def cancel_admin_booking(
     return booking
 
 
-
 # Просмотр конкретного бронирования администратором
 @app.get(
     "/api/admin/bookings/{booking_id}",
@@ -3023,7 +2198,6 @@ def get_admin_booking(
     return booking
 
 
-
 # Просмотр всех пользователей администратором
 @app.get(
     "/api/admin/users",
@@ -3039,7 +2213,6 @@ def get_admin_users(
     ).all()
 
     return users
-
 
 
 # Блокировка и разблокировка пользователя администратором
@@ -3088,41 +2261,6 @@ def update_admin_user_status(
         )
 
     return user
-
-
-
-# Просмотр собственного расписания сотрудника
-@app.get(
-    "/api/staff/me/sessions",
-    response_model=list[SessionResponse]
-)
-def get_my_staff_sessions(
-    current_user: User = Depends(get_current_staff),
-    date_filters=Depends(session_date_filters),
-    db: Session = Depends(get_db)
-):
-    # 1. Находим записи сотрудника,
-    # связанные с текущим пользователем
-    staff_ids = db.scalars(
-        select(Staff.id)
-        .where(Staff.user_id == current_user.id)
-    ).all()
-
-    if not staff_ids:
-        raise HTTPException(
-            status_code=404,
-            detail="Профиль сотрудника не связан с учётной записью"
-        )
-
-    # 2. Получаем только занятия этого сотрудника
-    rows = db.execute(
-        sessions_query()
-        .where(TrainingSession.staff_id.in_(staff_ids), *date_filters)
-        .order_by(TrainingSession.starts_at)
-    ).mappings().all()
-
-    return [dict(row) for row in rows]
-
 
 
 # Статистика для административной панели
@@ -3197,27 +2335,10 @@ def get_admin_dashboard(
         "cancelled_bookings": cancelled_bookings
     }
 
+app.include_router(auth.router)
 
+app.include_router(catalog.router)
 
-# Публичный список тренеров для Frontend BluePulse
-@app.get(
-    "/api/trainers",
-    response_model=list[TrainerResponse]
-)
-def get_trainers(
-    db: Session = Depends(get_db)
-):
-    trainers = db.scalars(
-        select(Staff)
-        .where(
-            Staff.is_active.is_(True),
-            Staff.code.is_not(None),
-            Staff.direction.is_not(None),
-            Staff.specialization.is_not(None),
-            Staff.experience_years.is_not(None),
-            Staff.description.is_not(None)
-        )
-        .order_by(Staff.id)
-    ).all()
+app.include_router(schedule.router)
 
-    return trainers
+app.include_router(bookings.router)
