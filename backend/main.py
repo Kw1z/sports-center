@@ -23,7 +23,7 @@ from fastapi.security import (
 )
 from pydantic import AwareDatetime
 
-from sqlalchemy import text, select, func
+from sqlalchemy import text, select, func, update
 from sqlalchemy.exc import DBAPIError, SQLAlchemyError, IntegrityError
 from sqlalchemy.orm import Session
 
@@ -2690,13 +2690,6 @@ def update_admin_session_status(
             detail="Занятие не найдено"
         )
 
-    # 2. Запрещаем изменения отменённых и завершённых занятий
-    if lesson.status in ("cancelled", "completed"):
-        raise HTTPException(
-            status_code=409,
-            detail="Нельзя изменить статус отменённого или завершённого занятия"
-        )
-
     # Если статус уже такой, ничего не меняем
     if lesson.status == data.status:
         row = db.execute(
@@ -2705,6 +2698,13 @@ def update_admin_session_status(
         ).mappings().first()
 
         return dict(row)
+
+    # 2. Запрещаем изменения отменённых и завершённых занятий
+    if lesson.status in ("cancelled", "completed"):
+        raise HTTPException(
+            status_code=409,
+            detail="Нельзя изменить статус отменённого или завершённого занятия"
+        )
 
     # 3. Проверяем дату занятия
     now = datetime.now(timezone.utc)
@@ -2716,13 +2716,11 @@ def update_admin_session_status(
         )
 
     # 4. Проверяем историю бронирований
-    existing_booking = db.scalar(
-        select(Booking.id)
-        .where(Booking.session_id == session_id)
-        .limit(1)
-    )
+    bookings = select(Booking.id).where(Booking.session_id == session_id).limit(1)
+    if data.status == "cancelled":
+        bookings = bookings.where(Booking.status.not_in(("reserved", "cancelled")))
 
-    if existing_booking is not None:
+    if db.scalar(bookings) is not None:
         raise HTTPException(
             status_code=409,
             detail=(
@@ -2780,10 +2778,15 @@ def update_admin_session_status(
                     detail="Сотруднику не назначена эта услуга"
                 )
 
-    # 6. Изменяем статус
-    lesson.status = data.status
-
     try:
+        if data.status == "cancelled":
+            # Триггер занятия требует сначала отменить связанные записи.
+            db.execute(
+                update(Booking)
+                .where(Booking.session_id == session_id, Booking.status == "reserved")
+                .values(status="cancelled", cancelled_at=now)
+            )
+        lesson.status = data.status
         db.commit()
     except IntegrityError:
         db.rollback()
