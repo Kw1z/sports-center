@@ -1115,23 +1115,29 @@ def create_admin_room(
     admin: User = Depends(get_current_admin),
     db: Session = Depends(get_db)
 ):
-    # 1. Проверяем, нет ли зала с таким кодом
-    existing_room = db.scalar(
-        select(Room).where(
-            Room.code == data.code
-        )
-    )
-
-    if existing_room is not None:
+    name = data.name.strip()
+    if not name:
         raise HTTPException(
-            status_code=409,
-            detail="Зал с таким кодом уже существует"
+            status_code=422,
+            detail="Название зала не может быть пустым",
         )
+
+    # 1. Проверяем, нет ли зала с таким кодом
+    if data.code is not None:
+        existing_room = db.scalar(
+            select(Room.id).where(Room.code == data.code)
+        )
+
+        if existing_room is not None:
+            raise HTTPException(
+                status_code=409,
+                detail="Зал с таким кодом уже существует"
+            )
 
     # 2. Создаём новый зал
     room = Room(
-        code=data.code,
-        name=data.name,
+        code=data.code or f"room_{uuid4().hex[:15]}",
+        name=name,
         max_capacity=data.max_capacity,
         is_active=True
     )
@@ -1613,6 +1619,16 @@ async def upload_admin_staff_photo(
 
 
 
+def ensure_trainer_code(employee: Staff):
+    profile_text = (employee.direction, employee.specialization, employee.description)
+    if (
+        employee.code is None
+        and employee.experience_years is not None
+        and all(value and value.strip() for value in profile_text)
+    ):
+        employee.code = f"trainer_{uuid4().hex}"
+
+
 # Создание нового сотрудника администратором
 @app.post(
     "/api/admin/staff",
@@ -1661,6 +1677,8 @@ def create_admin_staff(
         experience_years=data.experience_years,
         description=data.description
     )
+
+    ensure_trainer_code(employee)
 
     # 5. Сохраняем в PostgreSQL
     db.add(employee)
@@ -1825,20 +1843,19 @@ def update_admin_staff(
         )
 
     # 3. Проверяем уникальность нового кода тренера
-    if "code" in data.model_fields_set:
-        if data.code is not None:
-            existing_code = db.scalar(
-                select(Staff.id).where(
-                    Staff.code == data.code,
-                    Staff.id != staff_id
-                )
+    if data.code is not None and data.code != employee.code:
+        existing_code = db.scalar(
+            select(Staff.id).where(
+                Staff.code == data.code,
+                Staff.id != staff_id
             )
+        )
 
-            if existing_code is not None:
-                raise HTTPException(
-                    status_code=409,
-                    detail="Тренер с таким кодом уже существует"
-                )
+        if existing_code is not None:
+            raise HTTPException(
+                status_code=409,
+                detail="Тренер с таким кодом уже существует"
+            )
 
         employee.code = data.code
 
@@ -1860,6 +1877,8 @@ def update_admin_staff(
 
     if "description" in data.model_fields_set:
         employee.description = data.description
+
+    ensure_trainer_code(employee)
 
     # 6. Сохраняем изменения в PostgreSQL
     try:

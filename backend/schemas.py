@@ -1,5 +1,7 @@
 from decimal import Decimal
-from pydantic import BaseModel, EmailStr, Field, ConfigDict, AwareDatetime
+from pydantic import (
+    AwareDatetime, BaseModel, ConfigDict, EmailStr, Field, computed_field,
+)
 from datetime import datetime
 from typing import Literal
 
@@ -172,7 +174,8 @@ class RoomResponse(BaseModel):
 
 # Данные для создания нового зала
 class RoomCreate(BaseModel):
-    code: str = Field(
+    code: str | None = Field(
+        default=None,
         min_length=1,
         max_length=20,
         pattern=r"^[a-z0-9_]+$"
@@ -228,6 +231,11 @@ class StaffResponse(BaseModel):
     specialization: str | None = None
     experience_years: int | None = None
     description: str | None = None
+
+    @computed_field
+    @property
+    def has_account(self) -> bool:
+        return self.user_id is not None
 
 
 
