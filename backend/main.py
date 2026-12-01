@@ -14,6 +14,8 @@ from fastapi.middleware.cors import CORSMiddleware
 
 
 from fastapi import FastAPI, HTTPException, Depends, UploadFile, File, Query
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 
 from fastapi.security import (
     HTTPBearer,
@@ -89,6 +91,17 @@ app = FastAPI(
     description="Backend спортивного центра BluePulse",
     version="0.2.0",
 )
+
+
+@app.exception_handler(RequestValidationError)
+async def request_validation_error(_request, exc: RequestValidationError):
+    # Сохраняем адрес поля и сообщение, не возвращая значения полей из запроса.
+    errors = [
+        {key: error[key] for key in ("loc", "msg", "type")}
+        for error in exc.errors()
+    ]
+    return JSONResponse(status_code=422, content={"detail": errors})
+
 
 # Папка для загруженных фотографий сотрудников
 STATIC_DIR = Path(__file__).resolve().parent / "static"
@@ -258,7 +271,7 @@ def register_user(
     # Создаём нового пользователя
     new_user = User(
         role_id=client_role.id,
-        full_name=data.full_name.strip(),
+        full_name=data.full_name,
         email=email,
         password_hash=hash_password(data.password),
         phone=data.phone,
@@ -459,13 +472,13 @@ def update_my_profile(
     if "full_name" in changes:
         name = changes["full_name"]
 
-        if name is None or not name.strip():
+        if name is None:
             raise HTTPException(
                 status_code=422,
                 detail="Имя не может быть пустым"
             )
 
-        current_user.full_name = name.strip()
+        current_user.full_name = name
 
     # Изменяем email
     if "email" in changes:

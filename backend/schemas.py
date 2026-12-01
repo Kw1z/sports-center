@@ -1,13 +1,17 @@
 from decimal import Decimal
 from pydantic import (
-    AwareDatetime, BaseModel, ConfigDict, EmailStr, Field, computed_field,
+    AwareDatetime, BaseModel, ConfigDict, EmailStr, Field, StringConstraints,
+    computed_field,
 )
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
+
+
+FullName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=120)]
 
 
 class UserRegister(BaseModel):
-    full_name: str = Field(min_length=2, max_length=120)
+    full_name: FullName
     email: EmailStr
     password: str = Field(min_length=8, max_length=128)
     phone: str | None = Field(default=None, max_length=20)
@@ -29,11 +33,7 @@ class UserMeResponse(UserResponse):
 
 # Данные для редактирования собственного профиля
 class UserProfileUpdate(BaseModel):
-    full_name: str | None = Field(
-        default=None,
-        min_length=2,
-        max_length=120
-    )
+    full_name: FullName | None = None
     email: EmailStr | None = None
     phone: str | None = Field(
         default=None,
