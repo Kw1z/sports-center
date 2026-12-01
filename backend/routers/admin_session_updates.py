@@ -12,7 +12,8 @@ from models import (
     Session as TrainingSession,
     StaffService,
 )
-from schemas import SessionResponse, AdminSessionUpdate, AdminSessionStatusUpdate
+from admin_schemas import AdminSessionUpdate, AdminSessionStatusUpdate
+from schemas import SessionResponse
 from dependencies import get_db, get_current_admin
 from session_queries import sessions_query
 from routers.admin_sessions import validate_session_capacity

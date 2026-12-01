@@ -12,7 +12,8 @@ from models import (
     Session as TrainingSession,
     StaffService,
 )
-from schemas import SessionResponse, AdminSessionCreate
+from admin_schemas import AdminSessionCreate
+from schemas import SessionResponse
 from dependencies import get_db, get_current_admin
 from session_queries import sessions_query
 
