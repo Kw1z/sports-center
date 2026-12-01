@@ -13,12 +13,13 @@ from fastapi.middleware.cors import CORSMiddleware
 
 
 
-from fastapi import FastAPI, HTTPException, Depends, UploadFile, File
+from fastapi import FastAPI, HTTPException, Depends, UploadFile, File, Query
 
 from fastapi.security import (
     HTTPBearer,
     HTTPAuthorizationCredentials,
 )
+from pydantic import AwareDatetime
 
 from sqlalchemy import text, select, func
 from sqlalchemy.exc import SQLAlchemyError, IntegrityError
@@ -562,8 +563,6 @@ def get_service(
 
 
 # Общий запрос для получения занятий
-
-# Общий запрос для получения занятий
 def sessions_query():
     # Считаем бронирования для каждого занятия.
     # Отменённые бронирования не занимают места.
@@ -622,17 +621,43 @@ def sessions_query():
 
 
 
+def session_date_filters(
+    starts_from: AwareDatetime | None = None,
+    starts_before: AwareDatetime | None = None,
+):
+    if (
+        starts_from is not None
+        and starts_before is not None
+        and starts_from >= starts_before
+    ):
+        raise HTTPException(
+            status_code=422,
+            detail="Конец периода должен быть позже начала",
+        )
+
+    filters = []
+    if starts_from is not None:
+        filters.append(TrainingSession.starts_at >= starts_from)
+    if starts_before is not None:
+        filters.append(TrainingSession.starts_at < starts_before)
+    return filters
+
+
 # Получить список предстоящих занятий
 @app.get(
     "/api/sessions",
     response_model=list[SessionResponse]
 )
-def get_sessions(db: Session = Depends(get_db)):
+def get_sessions(
+    date_filters=Depends(session_date_filters),
+    db: Session = Depends(get_db),
+):
     rows = db.execute(
         sessions_query()
         .where(
             TrainingSession.status == "open",
-            TrainingSession.starts_at >= datetime.now(timezone.utc)
+            TrainingSession.starts_at >= datetime.now(timezone.utc),
+            *date_filters,
         )
         .order_by(TrainingSession.starts_at)
     ).mappings().all()
@@ -1496,14 +1521,18 @@ def delete_admin_service(
     response_model=list[StaffResponse]
 )
 def get_admin_staff(
+    service_id: int | None = Query(default=None, gt=0),
     admin: User = Depends(get_current_admin),
     db: Session = Depends(get_db)
 ):
-    employees = db.scalars(
-        select(Staff).order_by(Staff.id)
-    ).all()
+    query = select(Staff)
+    if service_id is not None:
+        query = query.join(StaffService, StaffService.staff_id == Staff.id).where(
+            StaffService.service_id == service_id,
+            Staff.is_active.is_(True),
+        )
 
-    return employees
+    return db.scalars(query.order_by(Staff.id)).all()
 
 
 # Загрузка фотографии сотрудника администратором
@@ -2958,6 +2987,7 @@ def update_admin_user_status(
 )
 def get_my_staff_sessions(
     current_user: User = Depends(get_current_staff),
+    date_filters=Depends(session_date_filters),
     db: Session = Depends(get_db)
 ):
     # 1. Находим записи сотрудника,
@@ -2976,7 +3006,7 @@ def get_my_staff_sessions(
     # 2. Получаем только занятия этого сотрудника
     rows = db.execute(
         sessions_query()
-        .where(TrainingSession.staff_id.in_(staff_ids))
+        .where(TrainingSession.staff_id.in_(staff_ids), *date_filters)
         .order_by(TrainingSession.starts_at)
     ).mappings().all()
 
