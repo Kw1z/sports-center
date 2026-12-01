@@ -112,17 +112,12 @@ def update_room_capacity(
             detail="Зал не найден"
         )
 
-    # 2. Проверяем предстоящие занятия
+    # 2. Ограничение PostgreSQL учитывает все неотменённые сеансы.
     conflicting_session = db.scalar(
         select(TrainingSession.id)
         .where(
             TrainingSession.room_id == room.id,
-            TrainingSession.status.in_(
-                ["draft", "open"]
-            ),
-            TrainingSession.ends_at > datetime.now(
-                timezone.utc
-            ),
+            TrainingSession.status != "cancelled",
             TrainingSession.capacity > data.max_capacity
         )
         .limit(1)
