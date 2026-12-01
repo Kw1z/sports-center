@@ -54,6 +54,8 @@ from schemas import (
     SessionResponse,
     BookingCreate,
     BookingResponse,
+    BookedSessionSummary,
+    MyBookingResponse,
     ServiceCreate,
     ServicePriceUpdate,
     ServiceStatusUpdate,
@@ -669,6 +671,7 @@ def get_sessions(
         sessions_query()
         .where(
             TrainingSession.status == "open",
+            Service.is_active.is_(True),
             TrainingSession.starts_at >= datetime.now(timezone.utc),
             *date_filters,
         )
@@ -692,6 +695,7 @@ def get_session(
         .where(
             TrainingSession.id == session_id,
             TrainingSession.status == "open",
+            Service.is_active.is_(True),
             TrainingSession.starts_at >= datetime.now(timezone.utc)
         )
     ).mappings().one_or_none()
@@ -847,21 +851,37 @@ def create_booking(
 # Получить бронирования текущего пользователя
 @app.get(
     "/api/bookings/my",
-    response_model=list[BookingResponse]
+    response_model=list[MyBookingResponse]
 )
 def get_my_bookings(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    bookings = db.scalars(
-        select(Booking)
-        .where(
-            Booking.client_id == current_user.id
+    rows = db.execute(
+        select(
+            Booking,
+            Service.name.label("service_name"),
+            Room.name.label("room_name"),
+            Staff.display_name.label("staff_name"),
+            TrainingSession.starts_at,
+            TrainingSession.ends_at,
+            TrainingSession.status,
         )
+        .join(TrainingSession, TrainingSession.id == Booking.session_id)
+        .join(Service, Service.id == Booking.service_id)
+        .join(Room, Room.id == TrainingSession.room_id)
+        .outerjoin(Staff, Staff.id == TrainingSession.staff_id)
+        .where(Booking.client_id == current_user.id)
         .order_by(Booking.booked_at.desc())
-    ).all()
+    ).mappings().all()
 
-    return bookings
+    return [
+        MyBookingResponse(
+            **BookingResponse.model_validate(row[Booking]).model_dump(),
+            session=BookedSessionSummary.model_validate(row),
+        )
+        for row in rows
+    ]
 
 
 # Отмена бронирования текущим пользователем

@@ -118,6 +118,19 @@ class BookingResponse(BaseModel):
     cancelled_at: datetime | None = None
 
 
+class BookedSessionSummary(BaseModel):
+    service_name: str
+    room_name: str
+    staff_name: str | None
+    starts_at: datetime
+    ends_at: datetime
+    status: str
+
+
+class MyBookingResponse(BookingResponse):
+    session: BookedSessionSummary
+
+
 class ServiceCreate(BaseModel):
     code: str = Field(
         min_length=1,
