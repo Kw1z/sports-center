@@ -24,7 +24,7 @@ from fastapi.security import (
 from pydantic import AwareDatetime
 
 from sqlalchemy import text, select, func
-from sqlalchemy.exc import SQLAlchemyError, IntegrityError
+from sqlalchemy.exc import DBAPIError, SQLAlchemyError, IntegrityError
 from sqlalchemy.orm import Session
 
 from jwt.exceptions import InvalidTokenError
@@ -757,7 +757,7 @@ def create_booking(
         select(Booking.id).where(
             Booking.client_id == current_user.id,
             Booking.session_id == training.id,
-            Booking.status == "reserved",
+            Booking.status != "cancelled",
         )
     )
 
@@ -771,7 +771,7 @@ def create_booking(
     occupied = db.scalar(
         select(func.count(Booking.id)).where(
             Booking.session_id == training.id,
-            Booking.status == "reserved",
+            Booking.status != "cancelled",
         )
     )
 
@@ -788,6 +788,31 @@ def create_booking(
         raise HTTPException(
             status_code=409,
             detail="Услуга недоступна"
+        )
+
+    # Сериализуем записи одного клиента на разные занятия, как и в PostgreSQL.
+    client_active = db.scalar(
+        select(User.is_active).where(User.id == current_user.id).with_for_update()
+    )
+    if not client_active:
+        raise HTTPException(status_code=403, detail="Аккаунт недоступен")
+
+    overlapping = db.scalar(
+        select(Booking.id)
+        .join(TrainingSession, TrainingSession.id == Booking.session_id)
+        .where(
+            Booking.client_id == current_user.id,
+            Booking.status != "cancelled",
+            TrainingSession.status != "cancelled",
+            TrainingSession.starts_at < training.ends_at,
+            TrainingSession.ends_at > training.starts_at,
+        )
+        .limit(1)
+    )
+    if overlapping is not None:
+        raise HTTPException(
+            status_code=409,
+            detail="У вас уже есть запись на занятие в это время",
         )
 
     # 7. Создаём бронирование
@@ -807,12 +832,14 @@ def create_booking(
     try:
         db.commit()
         db.refresh(booking)
-    except IntegrityError:
+    except DBAPIError as exc:
         db.rollback()
+        if not isinstance(exc, IntegrityError) and getattr(exc.orig, "sqlstate", None) != "P0001":
+            raise
         raise HTTPException(
             status_code=409,
             detail="Не удалось создать бронирование"
-        )
+        ) from exc
 
     return booking
 
