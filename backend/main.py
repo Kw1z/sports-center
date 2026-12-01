@@ -966,6 +966,13 @@ def create_service(
     admin: User = Depends(get_current_admin),
     db: Session = Depends(get_db)
 ):
+    name = data.name.strip()
+    if not name:
+        raise HTTPException(
+            status_code=422,
+            detail="Название услуги не может быть пустым",
+        )
+
     # Проверяем, существует ли услуга с таким кодом
     existing_service = db.scalar(
         select(Service).where(
@@ -982,7 +989,7 @@ def create_service(
     # Создаём новую услугу
     service = Service(
         code=data.code,
-        name=data.name,
+        name=name,
         description=data.description,
         booking_type=data.booking_type,
         duration_minutes=data.duration_minutes,
@@ -2204,6 +2211,24 @@ def delete_admin_staff(
     return None
 
 
+def validate_session_capacity(service: Service, room: Room, capacity: int):
+    if capacity > room.max_capacity:
+        raise HTTPException(
+            status_code=422,
+            detail="Вместимость занятия превышает вместимость зала",
+        )
+    if service.booking_type == "individual" and capacity != 1:
+        raise HTTPException(
+            status_code=422,
+            detail="Для индивидуального занятия должно быть одно место",
+        )
+    if service.booking_type == "group" and capacity < 2:
+        raise HTTPException(
+            status_code=422,
+            detail="Для группового занятия нужно не менее двух мест",
+        )
+
+
 # Создание занятия администратором
 @app.post(
     "/api/admin/sessions",
@@ -2270,11 +2295,7 @@ def create_admin_session(
             detail="Нельзя использовать неактивный зал"
         )
 
-    if data.capacity > room.max_capacity:
-        raise HTTPException(
-            status_code=422,
-            detail="Вместимость занятия превышает вместимость зала"
-        )
+    validate_session_capacity(service, room, data.capacity)
 
     # 5. Проверяем сотрудника
     if data.staff_id is None:
@@ -2412,20 +2433,7 @@ def update_admin_session(
             detail="Нельзя редактировать начавшееся занятие"
         )
 
-    # 3. Проверяем существующие бронирования
-    existing_booking = db.scalar(
-        select(Booking.id)
-        .where(Booking.session_id == session_id)
-        .limit(1)
-    )
-
-    if existing_booking is not None:
-        raise HTTPException(
-            status_code=409,
-            detail="Нельзя редактировать занятие, у которого есть история бронирований"
-        )
-
-    # 4. Получаем только переданные поля
+    # 3. Получаем только переданные поля
     changes = data.model_dump(exclude_unset=True)
 
     if not changes:
@@ -2452,6 +2460,31 @@ def update_admin_session(
     new_starts_at = changes.get("starts_at", lesson.starts_at)
     new_ends_at = changes.get("ends_at", lesson.ends_at)
     new_capacity = changes.get("capacity", lesson.capacity)
+
+    # 4. Сохраняем расписание при наличии бронирований,
+    # но разрешаем менять число мест без потери записей.
+    booking_count, booked_spots = db.execute(
+        select(
+            func.count(),
+            func.count().filter(Booking.status != "cancelled"),
+        ).where(Booking.session_id == session_id)
+    ).one()
+
+    schedule_changed = (
+        new_room_id, new_staff_id, new_starts_at, new_ends_at
+    ) != (
+        lesson.room_id, lesson.staff_id, lesson.starts_at, lesson.ends_at
+    )
+    if booking_count and schedule_changed:
+        raise HTTPException(
+            status_code=409,
+            detail="Нельзя перенести занятие с историей бронирований",
+        )
+    if new_capacity < booked_spots:
+        raise HTTPException(
+            status_code=409,
+            detail="Вместимость не может быть меньше числа действующих бронирований",
+        )
 
     # 5. Проверяем время
     if new_starts_at <= now:
@@ -2506,11 +2539,7 @@ def update_admin_session(
             detail="Зал неактивен"
         )
 
-    if new_capacity > room.max_capacity:
-        raise HTTPException(
-            status_code=422,
-            detail="Вместимость занятия превышает вместимость зала"
-        )
+    validate_session_capacity(service, room, new_capacity)
 
     # 8. Проверяем сотрудника
     if new_staff_id is None:

@@ -128,16 +128,14 @@ class ServiceCreate(BaseModel):
     )
     description: str | None = None
     booking_type: Literal["group", "individual"]
-    duration_minutes: int = Field(ge=5, le=480)
+    duration_minutes: int = Field(ge=5, le=180, strict=True)
     requires_staff: bool
     price: Decimal = Field(
         ge=0,
         max_digits=10,
         decimal_places=2
     )
-    currency_code: str = Field(
-        pattern=r"^[A-Z]{3}$"
-    )
+    currency_code: Literal["RUB"] = "RUB"
 
 
 # Данные для изменения цены услуги
