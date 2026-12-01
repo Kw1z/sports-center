@@ -13,12 +13,13 @@ from fastapi.middleware.cors import CORSMiddleware
 
 
 
-from fastapi import FastAPI, HTTPException, Depends, UploadFile, File
+from fastapi import FastAPI, HTTPException, Depends, UploadFile, File, Query
 
 from fastapi.security import (
     HTTPBearer,
     HTTPAuthorizationCredentials,
 )
+from pydantic import AwareDatetime
 
 from sqlalchemy import text, select, func
 from sqlalchemy.exc import SQLAlchemyError, IntegrityError
@@ -562,8 +563,6 @@ def get_service(
 
 
 # Общий запрос для получения занятий
-
-# Общий запрос для получения занятий
 def sessions_query():
     # Считаем бронирования для каждого занятия.
     # Отменённые бронирования не занимают места.
@@ -622,17 +621,43 @@ def sessions_query():
 
 
 
+def session_date_filters(
+    starts_from: AwareDatetime | None = None,
+    starts_before: AwareDatetime | None = None,
+):
+    if (
+        starts_from is not None
+        and starts_before is not None
+        and starts_from >= starts_before
+    ):
+        raise HTTPException(
+            status_code=422,
+            detail="Конец периода должен быть позже начала",
+        )
+
+    filters = []
+    if starts_from is not None:
+        filters.append(TrainingSession.starts_at >= starts_from)
+    if starts_before is not None:
+        filters.append(TrainingSession.starts_at < starts_before)
+    return filters
+
+
 # Получить список предстоящих занятий
 @app.get(
     "/api/sessions",
     response_model=list[SessionResponse]
 )
-def get_sessions(db: Session = Depends(get_db)):
+def get_sessions(
+    date_filters=Depends(session_date_filters),
+    db: Session = Depends(get_db),
+):
     rows = db.execute(
         sessions_query()
         .where(
             TrainingSession.status == "open",
-            TrainingSession.starts_at >= datetime.now(timezone.utc)
+            TrainingSession.starts_at >= datetime.now(timezone.utc),
+            *date_filters,
         )
         .order_by(TrainingSession.starts_at)
     ).mappings().all()
@@ -941,6 +966,13 @@ def create_service(
     admin: User = Depends(get_current_admin),
     db: Session = Depends(get_db)
 ):
+    name = data.name.strip()
+    if not name:
+        raise HTTPException(
+            status_code=422,
+            detail="Название услуги не может быть пустым",
+        )
+
     # Проверяем, существует ли услуга с таким кодом
     existing_service = db.scalar(
         select(Service).where(
@@ -957,7 +989,7 @@ def create_service(
     # Создаём новую услугу
     service = Service(
         code=data.code,
-        name=data.name,
+        name=name,
         description=data.description,
         booking_type=data.booking_type,
         duration_minutes=data.duration_minutes,
@@ -1083,23 +1115,29 @@ def create_admin_room(
     admin: User = Depends(get_current_admin),
     db: Session = Depends(get_db)
 ):
-    # 1. Проверяем, нет ли зала с таким кодом
-    existing_room = db.scalar(
-        select(Room).where(
-            Room.code == data.code
-        )
-    )
-
-    if existing_room is not None:
+    name = data.name.strip()
+    if not name:
         raise HTTPException(
-            status_code=409,
-            detail="Зал с таким кодом уже существует"
+            status_code=422,
+            detail="Название зала не может быть пустым",
         )
+
+    # 1. Проверяем, нет ли зала с таким кодом
+    if data.code is not None:
+        existing_room = db.scalar(
+            select(Room.id).where(Room.code == data.code)
+        )
+
+        if existing_room is not None:
+            raise HTTPException(
+                status_code=409,
+                detail="Зал с таким кодом уже существует"
+            )
 
     # 2. Создаём новый зал
     room = Room(
-        code=data.code,
-        name=data.name,
+        code=data.code or f"room_{uuid4().hex[:15]}",
+        name=name,
         max_capacity=data.max_capacity,
         is_active=True
     )
@@ -1496,14 +1534,18 @@ def delete_admin_service(
     response_model=list[StaffResponse]
 )
 def get_admin_staff(
+    service_id: int | None = Query(default=None, gt=0),
     admin: User = Depends(get_current_admin),
     db: Session = Depends(get_db)
 ):
-    employees = db.scalars(
-        select(Staff).order_by(Staff.id)
-    ).all()
+    query = select(Staff)
+    if service_id is not None:
+        query = query.join(StaffService, StaffService.staff_id == Staff.id).where(
+            StaffService.service_id == service_id,
+            Staff.is_active.is_(True),
+        )
 
-    return employees
+    return db.scalars(query.order_by(Staff.id)).all()
 
 
 # Загрузка фотографии сотрудника администратором
@@ -1577,6 +1619,16 @@ async def upload_admin_staff_photo(
 
 
 
+def ensure_trainer_code(employee: Staff):
+    profile_text = (employee.direction, employee.specialization, employee.description)
+    if (
+        employee.code is None
+        and employee.experience_years is not None
+        and all(value and value.strip() for value in profile_text)
+    ):
+        employee.code = f"trainer_{uuid4().hex}"
+
+
 # Создание нового сотрудника администратором
 @app.post(
     "/api/admin/staff",
@@ -1625,6 +1677,8 @@ def create_admin_staff(
         experience_years=data.experience_years,
         description=data.description
     )
+
+    ensure_trainer_code(employee)
 
     # 5. Сохраняем в PostgreSQL
     db.add(employee)
@@ -1789,20 +1843,19 @@ def update_admin_staff(
         )
 
     # 3. Проверяем уникальность нового кода тренера
-    if "code" in data.model_fields_set:
-        if data.code is not None:
-            existing_code = db.scalar(
-                select(Staff.id).where(
-                    Staff.code == data.code,
-                    Staff.id != staff_id
-                )
+    if data.code is not None and data.code != employee.code:
+        existing_code = db.scalar(
+            select(Staff.id).where(
+                Staff.code == data.code,
+                Staff.id != staff_id
             )
+        )
 
-            if existing_code is not None:
-                raise HTTPException(
-                    status_code=409,
-                    detail="Тренер с таким кодом уже существует"
-                )
+        if existing_code is not None:
+            raise HTTPException(
+                status_code=409,
+                detail="Тренер с таким кодом уже существует"
+            )
 
         employee.code = data.code
 
@@ -1824,6 +1877,8 @@ def update_admin_staff(
 
     if "description" in data.model_fields_set:
         employee.description = data.description
+
+    ensure_trainer_code(employee)
 
     # 6. Сохраняем изменения в PostgreSQL
     try:
@@ -2175,6 +2230,24 @@ def delete_admin_staff(
     return None
 
 
+def validate_session_capacity(service: Service, room: Room, capacity: int):
+    if capacity > room.max_capacity:
+        raise HTTPException(
+            status_code=422,
+            detail="Вместимость занятия превышает вместимость зала",
+        )
+    if service.booking_type == "individual" and capacity != 1:
+        raise HTTPException(
+            status_code=422,
+            detail="Для индивидуального занятия должно быть одно место",
+        )
+    if service.booking_type == "group" and capacity < 2:
+        raise HTTPException(
+            status_code=422,
+            detail="Для группового занятия нужно не менее двух мест",
+        )
+
+
 # Создание занятия администратором
 @app.post(
     "/api/admin/sessions",
@@ -2241,11 +2314,7 @@ def create_admin_session(
             detail="Нельзя использовать неактивный зал"
         )
 
-    if data.capacity > room.max_capacity:
-        raise HTTPException(
-            status_code=422,
-            detail="Вместимость занятия превышает вместимость зала"
-        )
+    validate_session_capacity(service, room, data.capacity)
 
     # 5. Проверяем сотрудника
     if data.staff_id is None:
@@ -2383,20 +2452,7 @@ def update_admin_session(
             detail="Нельзя редактировать начавшееся занятие"
         )
 
-    # 3. Проверяем существующие бронирования
-    existing_booking = db.scalar(
-        select(Booking.id)
-        .where(Booking.session_id == session_id)
-        .limit(1)
-    )
-
-    if existing_booking is not None:
-        raise HTTPException(
-            status_code=409,
-            detail="Нельзя редактировать занятие, у которого есть история бронирований"
-        )
-
-    # 4. Получаем только переданные поля
+    # 3. Получаем только переданные поля
     changes = data.model_dump(exclude_unset=True)
 
     if not changes:
@@ -2423,6 +2479,31 @@ def update_admin_session(
     new_starts_at = changes.get("starts_at", lesson.starts_at)
     new_ends_at = changes.get("ends_at", lesson.ends_at)
     new_capacity = changes.get("capacity", lesson.capacity)
+
+    # 4. Сохраняем расписание при наличии бронирований,
+    # но разрешаем менять число мест без потери записей.
+    booking_count, booked_spots = db.execute(
+        select(
+            func.count(),
+            func.count().filter(Booking.status != "cancelled"),
+        ).where(Booking.session_id == session_id)
+    ).one()
+
+    schedule_changed = (
+        new_room_id, new_staff_id, new_starts_at, new_ends_at
+    ) != (
+        lesson.room_id, lesson.staff_id, lesson.starts_at, lesson.ends_at
+    )
+    if booking_count and schedule_changed:
+        raise HTTPException(
+            status_code=409,
+            detail="Нельзя перенести занятие с историей бронирований",
+        )
+    if new_capacity < booked_spots:
+        raise HTTPException(
+            status_code=409,
+            detail="Вместимость не может быть меньше числа действующих бронирований",
+        )
 
     # 5. Проверяем время
     if new_starts_at <= now:
@@ -2477,11 +2558,7 @@ def update_admin_session(
             detail="Зал неактивен"
         )
 
-    if new_capacity > room.max_capacity:
-        raise HTTPException(
-            status_code=422,
-            detail="Вместимость занятия превышает вместимость зала"
-        )
+    validate_session_capacity(service, room, new_capacity)
 
     # 8. Проверяем сотрудника
     if new_staff_id is None:
@@ -2958,6 +3035,7 @@ def update_admin_user_status(
 )
 def get_my_staff_sessions(
     current_user: User = Depends(get_current_staff),
+    date_filters=Depends(session_date_filters),
     db: Session = Depends(get_db)
 ):
     # 1. Находим записи сотрудника,
@@ -2976,7 +3054,7 @@ def get_my_staff_sessions(
     # 2. Получаем только занятия этого сотрудника
     rows = db.execute(
         sessions_query()
-        .where(TrainingSession.staff_id.in_(staff_ids))
+        .where(TrainingSession.staff_id.in_(staff_ids), *date_filters)
         .order_by(TrainingSession.starts_at)
     ).mappings().all()
 
