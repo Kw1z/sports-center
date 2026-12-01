@@ -1,0 +1,98 @@
+from fastapi import HTTPException, Depends
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+from jwt.exceptions import InvalidTokenError
+from database import engine
+from models import Role, User
+from security import decode_access_token
+
+
+def get_db():
+    with Session(engine) as db:
+        yield db
+
+
+# Схема авторизации Bearer
+bearer_scheme = HTTPBearer(auto_error=False)
+
+
+# Получаем текущего пользователя по токену
+def get_current_user(
+    credentials: HTTPAuthorizationCredentials | None = Depends(
+        bearer_scheme
+    ),
+    db: Session = Depends(get_db),
+):
+    auth_error = HTTPException(
+        status_code=401,
+        detail="Недействительный или отсутствующий токен",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+
+    if credentials is None:
+        raise auth_error
+
+    try:
+        payload = decode_access_token(
+            credentials.credentials
+        )
+
+        user_id = payload.get("sub")
+
+        if (
+            not isinstance(user_id, str)
+            or not user_id.isdecimal()
+            or int(user_id) <= 0
+        ):
+            raise auth_error
+
+    except InvalidTokenError:
+        raise auth_error
+
+    user = db.get(User, int(user_id))
+
+    if user is None or not user.is_active:
+        raise auth_error
+
+    return user
+
+
+# Проверяем, является ли пользователь администратором
+def get_current_admin(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    role_code = db.scalar(
+        select(Role.code).where(
+            Role.id == current_user.role_id
+        )
+    )
+
+    if role_code != "admin":
+        raise HTTPException(
+            status_code=403,
+            detail="Доступ только для администратора"
+        )
+
+    return current_user
+
+
+# Проверка доступа для сотрудников
+def get_current_staff(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    role_code = db.scalar(
+        select(Role.code).where(
+            Role.id == current_user.role_id
+        )
+    )
+
+    if role_code != "staff":
+        raise HTTPException(
+            status_code=403,
+            detail="Доступ только для сотрудника"
+        )
+
+    return current_user
