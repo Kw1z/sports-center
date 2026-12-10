@@ -106,10 +106,9 @@ export const AdminCreateSessionPage = () => {
       setLoadError("");
 
       try {
-        const [servicesData, roomsData, staffData] = await Promise.all([
+        const [servicesData, roomsData] = await Promise.all([
           adminApi.getServices(),
           adminApi.getRooms(),
-          adminApi.getStaff(),
         ]);
 
         if (cancelled) {
@@ -120,18 +119,15 @@ export const AdminCreateSessionPage = () => {
           (service) => service.is_active
         );
         const activeRooms = roomsData.filter((room) => room.is_active);
-        const activeStaff = staffData.filter((employee) => employee.is_active);
 
         setServices(activeServices);
         setRooms(activeRooms);
-        setStaff(activeStaff);
 
-        // Выбираем первые значения по умолчанию
+        // Сотрудники подгружаются после выбора услуги
         setForm((prev) => ({
           ...prev,
           serviceId: activeServices[0]?.id ?? "",
           roomId: activeRooms[0]?.id ?? "",
-          staffId: activeStaff[0]?.id ?? "",
         }));
       } catch (err) {
         if (!cancelled) {
@@ -154,6 +150,43 @@ export const AdminCreateSessionPage = () => {
       cancelled = true;
     };
   }, []);
+
+  // Сотрудники для выбранной услуги: сервер отдаёт
+  // только активных сотрудников с назначенной услугой
+  useEffect(() => {
+    if (form.serviceId === "") {
+      setStaff([]);
+      return;
+    }
+
+    let cancelled = false;
+
+    adminApi
+      .getStaff({ serviceId: form.serviceId })
+      .then((data) => {
+        if (cancelled) {
+          return;
+        }
+
+        setStaff(data);
+
+        // При смене услуги сбрасываем неподходящий выбор
+        setForm((prev) => ({
+          ...prev,
+          staffId: data[0]?.id ?? "",
+        }));
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setStaff([]);
+          setForm((prev) => ({ ...prev, staffId: "" }));
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [form.serviceId]);
 
   const selectedService = services.find(
     (service) => service.id === form.serviceId

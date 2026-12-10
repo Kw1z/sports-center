@@ -1020,19 +1020,36 @@ export const AdminStaffPage = () => {
                       .join(", ") || "—"}
                   </Typography>
 
-                  <Typography
-                    sx={{
-                      color: employee.is_active
-                        ? "#148C75"
-                        : "#6B819E",
-                      fontSize: 14,
-                      fontWeight: 600,
-                    }}
-                  >
-                    {employee.is_active
-                      ? "Активен"
-                      : "Неактивен"}
-                  </Typography>
+                  <Box>
+                    <Typography
+                      sx={{
+                        color: employee.is_active
+                          ? "#148C75"
+                          : "#6B819E",
+                        fontSize: 14,
+                        fontWeight: 600,
+                      }}
+                    >
+                      {employee.is_active
+                        ? "Активен"
+                        : "Неактивен"}
+                    </Typography>
+
+                    {/* Статус учётной записи по has_account */}
+                    <Typography
+                      sx={{
+                        fontSize: 12,
+                        color: employee.has_account
+                          ? "#148C75"
+                          : "#B04A4A",
+                        mt: 0.5,
+                      }}
+                    >
+                      {employee.has_account
+                        ? "Аккаунт привязан"
+                        : "Без аккаунта"}
+                    </Typography>
+                  </Box>
 
                   <Button
                     onClick={() => openEditDialog(employee)}
@@ -1145,6 +1162,20 @@ export const AdminStaffPage = () => {
                 key={editStaff.id}
                 staffId={editStaff.id}
                 staffName={editStaff.display_name}
+                currentPhotoUrl={editStaff.photo_url}
+                onUploaded={(photoUrl) => {
+                  setStaff((prev) =>
+                    prev.map((employee) =>
+                      employee.id === editStaff.id
+                        ? { ...employee, photo_url: photoUrl }
+                        : employee
+                    )
+                  );
+
+                  setEditStaff((prev) =>
+                    prev ? { ...prev, photo_url: photoUrl } : prev
+                  );
+                }}
               />
             )}
 

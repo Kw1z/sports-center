@@ -1,6 +1,17 @@
 
 const API_URL = import.meta.env.VITE_API_URL || "/api";
 
+// Краткие данные занятия внутри бронирования:
+// приходят даже для прошедших и отменённых сеансов
+export type BookedSessionSummary = {
+  service_name: string;
+  room_name: string;
+  staff_name: string | null;
+  starts_at: string;
+  ends_at: string;
+  status: string;
+};
+
 // Тип данных бронирования, получаемый от backend
 export type Booking = {
   id: number;
@@ -12,6 +23,7 @@ export type Booking = {
   status: string;
   booked_at: string;
   cancelled_at: string | null;
+  session?: BookedSessionSummary;
 };
 
 // Данные для создания бронирования

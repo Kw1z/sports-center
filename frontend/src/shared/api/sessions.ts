@@ -17,11 +17,36 @@ export type TrainingSession = {
   available_spots: number | null;
 };
 
+// Период выборки расписания:
+// starts_from — включительно, starts_before — исключительно
+export type SessionPeriod = {
+  startsFrom: Date;
+  startsBefore: Date;
+};
+
+// Строка запроса с границами периода в ISO 8601 с таймзоной
+const buildPeriodQuery = (period?: SessionPeriod): string => {
+  if (!period) {
+    return "";
+  }
+
+  const query = new URLSearchParams({
+    starts_from: period.startsFrom.toISOString(),
+    starts_before: period.startsBefore.toISOString(),
+  });
+
+  return `?${query.toString()}`;
+};
+
 export const sessionsApi = {
-  getAll: async (): Promise<TrainingSession[]> => {
-    const response = await fetch("/api/sessions", {
-      cache: "no-store",
-    });
+  // Расписание за период (расписание недели)
+  getAll: async (period?: SessionPeriod): Promise<TrainingSession[]> => {
+    const response = await fetch(
+      `/api/sessions${buildPeriodQuery(period)}`,
+      {
+        cache: "no-store",
+      }
+    );
 
     if (!response.ok) {
       throw new Error("Не удалось загрузить расписание");
@@ -37,6 +62,28 @@ export const sessionsApi = {
 
     if (!response.ok) {
       throw new Error("Не удалось загрузить занятие");
+    }
+
+    return response.json();
+  },
+
+  // Собственное расписание сотрудника (роль staff)
+  getMyStaff: async (
+    token: string,
+    period?: SessionPeriod
+  ): Promise<TrainingSession[]> => {
+    const response = await fetch(
+      `/api/staff/me/sessions${buildPeriodQuery(period)}`,
+      {
+        cache: "no-store",
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      }
+    );
+
+    if (!response.ok) {
+      throw new Error("Не удалось загрузить моё расписание");
     }
 
     return response.json();

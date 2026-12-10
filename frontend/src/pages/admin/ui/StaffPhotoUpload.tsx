@@ -15,6 +15,10 @@ import PersonIcon from "@mui/icons-material/Person";
 type StaffPhotoUploadProps = {
   staffId: number;
   staffName: string;
+  // Сохранённое фото: показываем, пока не выбран новый файл
+  currentPhotoUrl?: string | null;
+  // Уведомляем родителя об обновлении фото
+  onUploaded?: (photoUrl: string | null) => void;
 };
 
 type PhotoUploadResponse = {
@@ -35,6 +39,8 @@ const ALLOWED_TYPES = [
 export const StaffPhotoUpload = ({
   staffId,
   staffName,
+  currentPhotoUrl,
+  onUploaded,
 }: StaffPhotoUploadProps) => {
   const [selectedFile, setSelectedFile] = useState<File | null>(
     null
@@ -164,6 +170,11 @@ export const StaffPhotoUpload = ({
           ? "Фотография успешно сохранена на сервере!"
           : "Фотография успешно загружена!"
       );
+
+      // Обновляем сохранённый адрес фото у родителя
+      if (onUploaded) {
+        onUploaded(result.photo_url ?? null);
+      }
     } catch (err) {
       setError(
         err instanceof Error
@@ -228,10 +239,10 @@ export const StaffPhotoUpload = ({
             flexShrink: 0,
           }}
         >
-          {previewUrl ? (
+          {previewUrl ?? currentPhotoUrl ? (
             <Box
               component="img"
-              src={previewUrl}
+              src={previewUrl ?? currentPhotoUrl ?? undefined}
               alt={`Фотография: ${staffName}`}
               sx={{
                 width: "100%",

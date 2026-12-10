@@ -5,17 +5,26 @@ import { Link, NavLink, useNavigate } from "react-router-dom";
 
 import { AuthContext } from "../../../features/authorization/model/AuthProvider";
 
-const navItems = [
+const baseNavItems = [
   { label: "Главная", path: "/" },
   { label: "Каталог", path: "/catalog" },
   { label: "Расписание", path: "/schedule" },
   { label: "Тренеры", path: "/trainers" },
-  { label: "Мои записи", path: "/bookings" },
 ];
 
 export const Header = () => {
   const auth = useContext(AuthContext);
   const navigate = useNavigate();
+
+  // Роль сотрудника: рабочий раздел вместо клиентских записей
+  const isStaff = auth?.user?.role === "staff";
+
+  const navItems = [
+    ...baseNavItems,
+    isStaff
+      ? { label: "Моё расписание", path: "/my-schedule" }
+      : { label: "Мои записи", path: "/bookings" },
+  ];
 
   const handleLogout = () => {
     auth?.signOut();
