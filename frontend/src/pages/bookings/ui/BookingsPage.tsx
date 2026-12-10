@@ -1,5 +1,5 @@
 
-import { useContext, useEffect, useMemo, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import {
@@ -40,10 +40,6 @@ import { Header } from "../../../widgets/header/ui/Header";
 import { AuthContext } from "../../../features/authorization/model/AuthProvider";
 import { authApi } from "../../../shared/api/auth";
 import { bookingsApi, type Booking } from "../../../shared/api/bookings";
-import {
-  sessionsApi,
-  type TrainingSession,
-} from "../../../shared/api/sessions";
 
 type BookingTab = "upcoming" | "history";
 
@@ -110,7 +106,6 @@ export const BookingsPage = () => {
 
   // Бронирования
   const [bookings, setBookings] = useState<Booking[]>([]);
-  const [sessions, setSessions] = useState<TrainingSession[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -323,7 +318,6 @@ export const BookingsPage = () => {
 
     if (!token) {
       setBookings([]);
-      setSessions([]);
       setLoading(false);
       return;
     }
@@ -334,7 +328,6 @@ export const BookingsPage = () => {
       setLoading(true);
       setError("");
       setBookings([]);
-      setSessions([]);
 
       try {
         const bookingsData =
@@ -343,19 +336,6 @@ export const BookingsPage = () => {
         if (cancelled) return;
 
         setBookings(bookingsData);
-
-        try {
-          const sessionsData = await sessionsApi.getAll();
-
-          if (!cancelled) {
-            setSessions(sessionsData);
-          }
-        } catch (err) {
-          console.error(
-            "Не удалось загрузить подробности занятий:",
-            err,
-          );
-        }
       } catch (err) {
         if (!cancelled) {
           setError(
@@ -378,11 +358,6 @@ export const BookingsPage = () => {
     };
   }, [token, authLoading]);
 
-  const sessionMap = useMemo(
-    () => new Map(sessions.map((session) => [session.id, session])),
-    [sessions],
-  );
-
   // История определяется по статусу и времени занятия
   const now = Date.now();
 
@@ -395,7 +370,7 @@ export const BookingsPage = () => {
       return true;
     }
 
-    const session = sessionMap.get(booking.session_id);
+    const session = booking.session;
 
     if (!session) return false;
 
@@ -435,7 +410,8 @@ export const BookingsPage = () => {
       setBookings((previous) =>
         previous.map((booking) =>
           booking.id === updatedBooking.id
-            ? updatedBooking
+            ? // Сохраняем данные занятия в карточке
+              { ...booking, ...updatedBooking }
             : booking,
         ),
       );
@@ -899,9 +875,8 @@ export const BookingsPage = () => {
                     }}
                   >
                     {visibleBookings.map((booking) => {
-                      const session = sessionMap.get(
-                        booking.session_id,
-                      );
+                      // Данные занятия приходят внутри бронирования
+                      const session = booking.session;
 
                       const isActive =
                         booking.status === "reserved";

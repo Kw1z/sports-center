@@ -17,8 +17,10 @@ import { AppTextField } from "../../../shared/ui/AppTextField";
 import { KpiCard } from "../../../shared/ui/KpiCard/KpiCard";
 import {
   adminApi,
+  ServiceFormError,
   type AdminService,
   type CreateServiceData,
+  type ServiceFieldErrors,
 } from "../../../shared/api/admin";
 
 // «Групповая» / «Индивидуальная» для колонки «Тип»
@@ -80,7 +82,7 @@ const FieldLabel = ({ children }: { children: string }) => (
   </Typography>
 );
 
-// Значения формы создания услуги
+// Значения формы создания услуги (валюта фиксирована — RUB)
 const emptyCreateForm = {
   code: "",
   name: "",
@@ -89,7 +91,6 @@ const emptyCreateForm = {
   durationMinutes: "60",
   requiresStaff: true,
   price: "",
-  currencyCode: "RUB",
 };
 
 const tableColumns = ["Название", "Тип", "Длительность", "Цена за сеанс", "Действия"];
@@ -112,6 +113,8 @@ export const AdminServicesPage = () => {
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [createForm, setCreateForm] = useState(emptyCreateForm);
   const [createError, setCreateError] = useState("");
+  const [createFieldErrors, setCreateFieldErrors] =
+    useState<ServiceFieldErrors>({});
   const [isCreating, setIsCreating] = useState(false);
 
   // Загружаем каталог услуг
@@ -156,6 +159,10 @@ export const AdminServicesPage = () => {
     (service) => service.booking_type === "individual"
   ).length;
   const activeCount = services.filter((service) => service.is_active).length;
+
+  // Текст ошибки 422 для конкретного поля формы
+  const fieldError = (serverField: string) =>
+    createFieldErrors[serverField];
 
   // Открываем диалог цены с текущим значением
   const openPriceDialog = (service: AdminService) => {
@@ -224,8 +231,8 @@ export const AdminServicesPage = () => {
 
     const duration = Number(createForm.durationMinutes);
 
-    if (!Number.isInteger(duration) || duration < 5 || duration > 480) {
-      setCreateError("Длительность — целое число от 5 до 480 минут");
+    if (!Number.isInteger(duration) || duration < 5 || duration > 180) {
+      setCreateError("Длительность — целое число от 5 до 180 минут");
       return;
     }
 
@@ -244,7 +251,7 @@ export const AdminServicesPage = () => {
       duration_minutes: duration,
       requires_staff: createForm.requiresStaff,
       price,
-      currency_code: createForm.currencyCode.toUpperCase(),
+      currency_code: "RUB",
     };
 
     setIsCreating(true);
@@ -255,10 +262,17 @@ export const AdminServicesPage = () => {
       setServices((prev) => [...prev, created]);
       setIsCreateOpen(false);
       setCreateForm(emptyCreateForm);
+      setCreateFieldErrors({});
     } catch (err) {
-      setCreateError(
-        err instanceof Error ? err.message : "Не удалось создать услугу"
-      );
+      if (err instanceof ServiceFormError) {
+        setCreateError(err.message);
+        setCreateFieldErrors(err.fieldErrors);
+      } else {
+        setCreateError(
+          err instanceof Error ? err.message : "Не удалось создать услугу"
+        );
+        setCreateFieldErrors({});
+      }
     } finally {
       setIsCreating(false);
     }
@@ -313,6 +327,7 @@ export const AdminServicesPage = () => {
           variant="contained"
           onClick={() => {
             setCreateError("");
+            setCreateFieldErrors({});
             setIsCreateOpen(true);
           }}
           sx={{
@@ -696,9 +711,18 @@ export const AdminServicesPage = () => {
                     handleCreateField("durationMinutes", event.target.value)
                   }
                   fullWidth
-                  slotProps={{ htmlInput: { min: 5, max: 480 } }}
+                  slotProps={{ htmlInput: { min: 5, max: 180 } }}
                   sx={inputSx}
                 />
+
+                {fieldError("duration_minutes") && (
+                  <Typography
+                    role="alert"
+                    sx={{ mt: "8px", fontSize: 12, color: "error.main" }}
+                  >
+                    {fieldError("duration_minutes")}
+                  </Typography>
+                )}
               </Box>
 
               <Box sx={{ mb: "21px" }}>
@@ -712,19 +736,15 @@ export const AdminServicesPage = () => {
                   fullWidth
                   sx={inputSx}
                 />
-              </Box>
 
-              <Box sx={{ mb: "21px" }}>
-                <FieldLabel>Валюта</FieldLabel>
-                <AppTextField
-                  value={createForm.currencyCode}
-                  onChange={(event) =>
-                    handleCreateField("currencyCode", event.target.value)
-                  }
-                  fullWidth
-                  placeholder="RUB"
-                  sx={inputSx}
-                />
+                {fieldError("price") && (
+                  <Typography
+                    role="alert"
+                    sx={{ mt: "8px", fontSize: 12, color: "error.main" }}
+                  >
+                    {fieldError("price")}
+                  </Typography>
+                )}
               </Box>
             </Box>
 

@@ -18,6 +18,7 @@ import { AdminStaffPage } from "./pages/admin/ui/AdminStaffPage";
 import { AdminRoomsPage } from "./pages/admin/ui/AdminRoomsPage";
 import { AdminBookingsPage } from "./pages/admin/ui/AdminBookingsPage";
 import { AdminUsersPage } from "./pages/admin/ui/AdminUsersPage";
+import { StaffSchedulePage } from "./pages/staff-schedule/ui/StaffSchedulePage";
 
 function App() {
   return (
@@ -40,6 +41,16 @@ function App() {
 
         {/* Мои записи */}
         <Route path="/bookings" element={<BookingsPage />} />
+
+        {/* Моё расписание сотрудника */}
+        <Route
+          path="/my-schedule"
+          element={
+            <ProtectedRoute role="staff">
+              <StaffSchedulePage />
+            </ProtectedRoute>
+          }
+        />
 
         {/* Авторизация и регистрация */}
         <Route path="/login" element={<LoginPage />} />

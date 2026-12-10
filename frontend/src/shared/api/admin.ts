@@ -4,6 +4,8 @@ import { apiRequest } from "./auth";
 // Ключ токена в sessionStorage
 const TOKEN_KEY = "bluepulse_token";
 
+const API_URL = import.meta.env.VITE_API_URL || "/api";
+
 // Услуга
 export type AdminService = {
   id: number;
@@ -36,6 +38,9 @@ export type AdminStaff = {
   is_active: boolean;
   photo_url: string | null;
 
+  // Есть ли привязанная учётная запись для входа
+  has_account: boolean;
+
   code: string | null;
   direction: string | null;
   specialization: string | null;
@@ -56,6 +61,9 @@ export type AdminSession = {
   ends_at: string;
   capacity: number;
   status: string;
+
+  booked_count: number | null;
+  available_spots: number | null;
 };
 
 // Бронирование
@@ -138,12 +146,33 @@ export type CreateStaffAccountData = {
   password: string;
 };
 
-// Создание помещения
+// Создание помещения: код генерирует backend, если не передан
 export type CreateRoomData = {
-  code: string;
   name: string;
   max_capacity: number;
 };
+
+// Редактирование занятия (все поля необязательны)
+export type UpdateSessionData = {
+  room_id?: number;
+  staff_id?: number | null;
+  starts_at?: string;
+  ends_at?: string;
+  capacity?: number;
+};
+
+// Ошибки валидации по полям формы (detail из ответа 422)
+export type ServiceFieldErrors = Record<string, string>;
+
+// Ошибка отправки формы услуги с разбором по полям
+export class ServiceFormError extends Error {
+  fieldErrors: ServiceFieldErrors;
+
+  constructor(message: string, fieldErrors: ServiceFieldErrors) {
+    super(message);
+    this.fieldErrors = fieldErrors;
+  }
+}
 
 export const adminApi = {
   // ==========================
@@ -160,10 +189,18 @@ export const adminApi = {
       headers: getAuthHeaders(),
     }),
 
-  getStaff: () =>
-    apiRequest<AdminStaff[]>("/admin/staff", {
-      headers: getAuthHeaders(),
-    }),
+  // Сотрудники; service_id — только те, кому назначена услуга
+  getStaff: (params?: { serviceId?: number }) =>
+    apiRequest<AdminStaff[]>(
+      `/admin/staff${
+        params?.serviceId !== undefined
+          ? `?service_id=${params.serviceId}`
+          : ""
+      }`,
+      {
+        headers: getAuthHeaders(),
+      }
+    ),
 
   getSessions: () =>
     apiRequest<AdminSession[]>("/admin/sessions", {
@@ -186,16 +223,95 @@ export const adminApi = {
       body: JSON.stringify(data),
     }),
 
+  // Редактирование занятия (перенос, вместимость)
+  updateAdminSession: (sessionId: number, data: UpdateSessionData) =>
+    apiRequest<AdminSession>(`/admin/sessions/${sessionId}`, {
+      method: "PATCH",
+      headers: getAuthHeaders(),
+      body: JSON.stringify(data),
+    }),
+
+  // Смена статуса занятия, например отмена {"status": "cancelled"}
+  updateAdminSessionStatus: (
+    sessionId: number,
+    status: "draft" | "open" | "cancelled"
+  ) =>
+    apiRequest<AdminSession>(`/admin/sessions/${sessionId}/status`, {
+      method: "PATCH",
+      headers: getAuthHeaders(),
+      body: JSON.stringify({ status }),
+    }),
+
   // ==========================
   // Услуги
   // ==========================
 
-  createService: (data: CreateServiceData) =>
-    apiRequest<AdminService>("/admin/services", {
-      method: "POST",
-      headers: getAuthHeaders(),
-      body: JSON.stringify(data),
-    }),
+  // Создание услуги: ошибки 422 разбираются по полям формы
+  createService: async (data: CreateServiceData) => {
+    let response: Response;
+
+    try {
+      response = await fetch(`${API_URL}/admin/services`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...getAuthHeaders(),
+        },
+        body: JSON.stringify(data),
+      });
+    } catch {
+      throw new Error("Не удалось подключиться к серверу");
+    }
+
+    if (!response.ok) {
+      const errorData: { detail?: unknown } = await response
+        .json()
+        .catch(() => ({}));
+
+      const detail = errorData.detail;
+      const fieldErrors: ServiceFieldErrors = {};
+      const messages: string[] = [];
+
+      if (typeof detail === "string") {
+        throw new Error(detail);
+      }
+
+      if (Array.isArray(detail)) {
+        detail.forEach((item) => {
+          const typed = item as {
+            loc?: (string | number)[];
+            msg?: string;
+          };
+
+          if (!typed.msg) {
+            return;
+          }
+
+          messages.push(typed.msg);
+
+          const field = typed.loc?.[typed.loc.length - 1];
+
+          if (
+            typeof field === "string" &&
+            !fieldErrors[field]
+          ) {
+            fieldErrors[field] = typed.msg;
+          }
+        });
+      }
+
+      if (Object.keys(fieldErrors).length > 0) {
+        throw new ServiceFormError(
+          "Проверьте выделенные поля формы",
+          fieldErrors
+        );
+      }
+
+      throw new Error(messages.join(", ") || "Не удалось создать услугу");
+    }
+
+    return response.json() as Promise<AdminService>;
+  },
 
   updateServicePrice: (
     serviceId: number,

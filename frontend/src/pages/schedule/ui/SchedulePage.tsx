@@ -38,6 +38,7 @@ import { AuthContext } from "../../../features/authorization/model/AuthProvider"
 
 import {
   sessionsApi,
+  type SessionPeriod,
   type TrainingSession,
 } from "../../../shared/api/sessions";
 
@@ -117,6 +118,14 @@ const getWeekLabel = (weekOffset: number): string => {
 
   if (weekOffset === 1) {
     return "Через неделю";
+  }
+
+  // 2–4 — «недели», 5+ и 11–14 — «недель»
+  const lastTwo = weekOffset % 100;
+  const last = weekOffset % 10;
+
+  if (last >= 2 && last <= 4 && (lastTwo < 12 || lastTwo > 14)) {
+    return `Через ${weekOffset} недели`;
   }
 
   return `Через ${weekOffset} недель`;
@@ -245,6 +254,9 @@ export const SchedulePage = () => {
   const navigate = useNavigate();
   const auth = useContext(AuthContext);
 
+  // Роль сотрудника: скрываем кнопку записи
+  const isStaff = auth?.user?.role === "staff";
+
   // Список тренировок
   const [sessions, setSessions] = useState<
     TrainingSession[]
@@ -307,25 +319,31 @@ export const SchedulePage = () => {
   };
 
   // Обновление расписания с сервера
+  // Период выбранной недели для запроса:
+  // начало включительно, конец исключительно
+  const weekPeriod = useMemo<SessionPeriod>(
+    () => ({
+      startsFrom: getDayWithOffset(weekOffset),
+      startsBefore: getDayWithOffset(weekOffset, 7),
+    }),
+    [weekOffset]
+  );
+
   const refreshSessions = useCallback(async () => {
-    const data = await sessionsApi.getAll();
+    const data = await sessionsApi.getAll(weekPeriod);
 
     setSessions(data);
     setError("");
-  }, []);
+  }, [weekPeriod]);
 
   // Первоначальная загрузка расписания
+  // (повторяется при смене недели через refreshSessions)
   useEffect(() => {
     let cancelled = false;
 
     const loadSessions = async () => {
       try {
-        const data = await sessionsApi.getAll();
-
-        if (!cancelled) {
-          setSessions(data);
-          setError("");
-        }
+        await refreshSessions();
       } catch (err) {
         console.error(
           "Ошибка загрузки расписания:",
@@ -349,7 +367,7 @@ export const SchedulePage = () => {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [refreshSessions]);
 
   // Автоматическое обновление свободных мест
   useEffect(() => {
@@ -1327,46 +1345,49 @@ export const SchedulePage = () => {
                             variant="outlined"
                           />
 
-                          <Button
-                            variant="contained"
-                            disabled={
-                              !canBook ||
-                              isBooked ||
-                              bookingSessionId !== null ||
-                              Boolean(auth?.isLoading)
-                            }
-                            endIcon={
-                              isBooked ? (
-                                <CheckCircleOutlineOutlinedIcon />
-                              ) : (
-                                <ArrowForwardIcon />
-                              )
-                            }
-                            onClick={() =>
-                              void handleBooking(
-                                session.id
-                              )
-                            }
-                            sx={{
-                              borderRadius: "11px",
-                              textTransform: "none",
-                              fontWeight: 600,
-                              px: 2.5,
-                              py: 1.2,
-                              bgcolor: "#176BFF",
-                              "&:hover": {
-                                bgcolor: "#0F57D9",
-                              },
-                            }}
-                          >
-                            {isBooking
-                              ? "Записываем..."
-                              : isBooked
-                                ? "Вы записаны"
-                                : isFull
-                                  ? "Мест нет"
-                                  : "Записаться"}
-                          </Button>
+                          {/* Сотрудник не записывается на занятия */}
+                          {!isStaff && (
+                            <Button
+                              variant="contained"
+                              disabled={
+                                !canBook ||
+                                isBooked ||
+                                bookingSessionId !== null ||
+                                Boolean(auth?.isLoading)
+                              }
+                              endIcon={
+                                isBooked ? (
+                                  <CheckCircleOutlineOutlinedIcon />
+                                ) : (
+                                  <ArrowForwardIcon />
+                                )
+                              }
+                              onClick={() =>
+                                void handleBooking(
+                                  session.id
+                                )
+                              }
+                              sx={{
+                                borderRadius: "11px",
+                                textTransform: "none",
+                                fontWeight: 600,
+                                px: 2.5,
+                                py: 1.2,
+                                bgcolor: "#176BFF",
+                                "&:hover": {
+                                  bgcolor: "#0F57D9",
+                                },
+                              }}
+                            >
+                              {isBooking
+                                ? "Записываем..."
+                                : isBooked
+                                  ? "Вы записаны"
+                                  : isFull
+                                    ? "Мест нет"
+                                    : "Записаться"}
+                            </Button>
+                          )}
                         </Box>
                       </Box>
                     );

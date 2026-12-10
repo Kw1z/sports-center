@@ -67,7 +67,7 @@ const pluralPeople = (count: number) => {
   return `${count} человек`;
 };
 
-const emptyCreateForm = { code: "", name: "", capacity: "10" };
+const emptyCreateForm = { name: "", capacity: "10" };
 
 // Экран «Залы и кабинеты»
 export const AdminRoomsPage = () => {
@@ -196,11 +196,6 @@ export const AdminRoomsPage = () => {
       return;
     }
 
-    if (!/^[a-z0-9_]+$/.test(createForm.code)) {
-      setCreateError("Код — латиница в нижнем регистре, цифры и _ (например blue_hall)");
-      return;
-    }
-
     const capacity = Number(createForm.capacity);
 
     if (!Number.isInteger(capacity) || capacity < 1 || capacity > 1000) {
@@ -212,7 +207,6 @@ export const AdminRoomsPage = () => {
 
     try {
       const created = await adminApi.createRoom({
-        code: createForm.code,
         name: createForm.name.trim(),
         max_capacity: capacity,
       });
@@ -591,43 +585,21 @@ export const AdminRoomsPage = () => {
               />
             </Box>
 
-            <Box
-              sx={{
-                display: "grid",
-                gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" },
-                columnGap: "20px",
-                mb: "21px",
-              }}
-            >
-              <Box>
-                <FieldLabel>Код (a-z, 0-9, _)</FieldLabel>
-                <AppTextField
-                  value={createForm.code}
-                  onChange={(event) =>
-                    setCreateForm((prev) => ({ ...prev, code: event.target.value }))
-                  }
-                  fullWidth
-                  placeholder="blue_hall"
-                  sx={inputSx}
-                />
-              </Box>
-
-              <Box>
-                <FieldLabel>Вместимость (человек)</FieldLabel>
-                <AppTextField
-                  type="number"
-                  value={createForm.capacity}
-                  onChange={(event) =>
-                    setCreateForm((prev) => ({
-                      ...prev,
-                      capacity: event.target.value,
-                    }))
-                  }
-                  fullWidth
-                  slotProps={{ htmlInput: { min: 1, max: 1000 } }}
-                  sx={inputSx}
-                />
-              </Box>
+            <Box sx={{ mb: "21px" }}>
+              <FieldLabel>Вместимость (человек)</FieldLabel>
+              <AppTextField
+                type="number"
+                value={createForm.capacity}
+                onChange={(event) =>
+                  setCreateForm((prev) => ({
+                    ...prev,
+                    capacity: event.target.value,
+                  }))
+                }
+                fullWidth
+                slotProps={{ htmlInput: { min: 1, max: 1000 } }}
+                sx={inputSx}
+              />
             </Box>
 
             {createError && (
