@@ -71,7 +71,7 @@ npm run dev -- --host 127.0.0.1 --port 5173
 
 ### Публикация текущего этапа
 
-Основной коммит: `refactor(ui): simplify staff portal and unify action menus`. Его полный SHA будет записан после создания коммита отдельным обновлением документации. Точный последний SHA опубликованной ветки можно получить командой `git rev-parse origin/feature/media-and-navigation`; SHA текущего checkout — `git rev-parse HEAD`. История: [feature/media-and-navigation](https://github.com/Kw1z/sports-center/commits/feature/media-and-navigation).
+Последний коммит реализации и тестов: [`b0fc5bf5bddd81384ab2d6af283eb3509cb74999`](https://github.com/Kw1z/sports-center/commit/b0fc5bf5bddd81384ab2d6af283eb3509cb74999), `refactor(ui): simplify staff portal and unify action menus`. Следующий коммит меняет только эту запись отчёта, фиксируя уже известный SHA реализации. Точный последний SHA опубликованной ветки можно получить командой `git rev-parse origin/feature/media-and-navigation`; SHA текущего checkout — `git rev-parse HEAD` (полный SHA коммита не может быть вписан в собственное содержимое). История: [feature/media-and-navigation](https://github.com/Kw1z/sports-center/commits/feature/media-and-navigation).
 
 ---
 
