@@ -204,7 +204,7 @@ export const TrainersPage = () => {
                 specialization={trainer.specialization}
                 experience={`${trainer.experience_years} лет`}
                 description={trainer.description}
-                image={trainer.photo_url ?? undefined}
+                image={trainer.photo_url ?? "/images/media-placeholder.svg"}
               />
             ))}
           </Box>

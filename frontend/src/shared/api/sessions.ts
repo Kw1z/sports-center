@@ -1,5 +1,7 @@
 
 export type TrainingSession = {
+  service_image_url?: string | null;
+  staff_photo_url?: string | null;
   id: number;
   service_id: number;
   service_name: string;

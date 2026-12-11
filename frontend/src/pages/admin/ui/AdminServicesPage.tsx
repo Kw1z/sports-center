@@ -1,3 +1,5 @@
+import { ImageUpload } from "../../../shared/ui/ImageUpload";
+import { mediaRequest } from "../../../shared/api/media";
 import { AdminServiceActions } from "./AdminResourceActions";
 import { useEffect, useState, type FormEvent } from "react";
 import {
@@ -102,6 +104,7 @@ export const AdminServicesPage = () => {
   const [createError, setCreateError] = useState("");
   const [createFieldErrors, setCreateFieldErrors] =
     useState<ServiceFieldErrors>({});
+  const [createImage, setCreateImage] = useState<File | null>(null);
   const [isCreating, setIsCreating] = useState(false);
 
   // Загружаем каталог услуг
@@ -248,7 +251,8 @@ export const AdminServicesPage = () => {
     setIsCreating(true);
 
     try {
-      const created = await adminApi.createService(payload);
+      const created = createImage ? await mediaRequest<AdminService>("/admin/media/services", "POST", createImage, payload) : await adminApi.createService(payload);
+      setCreateImage(null);
 
       setServices((prev) => [...prev, created]);
       setIsCreateOpen(false);
@@ -634,7 +638,7 @@ export const AdminServicesPage = () => {
       {/* Диалог создания услуги */}
       <Dialog
         open={isCreateOpen}
-        onClose={() => setIsCreateOpen(false)}
+        onClose={() => { setIsCreateOpen(false); setCreateImage(null); }}
         slotProps={{ paper: { sx: { borderRadius: "16px", px: 1 } } }}
       >
         <DialogTitle sx={{ color: "#102B52", fontWeight: 700, fontSize: 20 }}>
@@ -643,6 +647,7 @@ export const AdminServicesPage = () => {
 
         <DialogContent>
           <Box component="form" onSubmit={handleCreateService} noValidate>
+            <ImageUpload label="Изображение новой услуги" onFile={setCreateImage} disabled={isCreating} />
             <Box
               sx={{
                 display: "grid",
@@ -776,7 +781,7 @@ export const AdminServicesPage = () => {
 
             <Box sx={{ display: "flex", gap: 2, mt: "28px", mb: 2 }}>
               <Button
-                onClick={() => setIsCreateOpen(false)}
+                onClick={() => { setIsCreateOpen(false); setCreateImage(null); }}
                 sx={{
                   bgcolor: "#EAF3FF",
                   color: "#176BFF",

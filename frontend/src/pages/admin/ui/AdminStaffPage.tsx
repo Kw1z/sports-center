@@ -1,3 +1,6 @@
+import { MediaImage } from "../../../shared/ui/MediaImage";
+import { ImageUpload } from "../../../shared/ui/ImageUpload";
+import { mediaRequest } from "../../../shared/api/media";
 import { AdminDeleteButton } from "./AdminResourceActions";
 
 import { useEffect, useState, type FormEvent } from "react";
@@ -573,6 +576,8 @@ export const AdminStaffPage = () => {
     setAccountPassword("");
   };
 
+  const [createPhoto, setCreatePhoto] = useState<File | null>(null);
+
   // Создание сотрудника
   const handleCreate = async (
     event: FormEvent<HTMLFormElement>
@@ -590,9 +595,8 @@ export const AdminStaffPage = () => {
     setCreateError("");
 
     try {
-      const created = await adminApi.createStaff(
-        formToPayload(createForm)
-      );
+      const created = createPhoto ? await mediaRequest<AdminStaff>("/admin/media/staff", "POST", createPhoto, formToPayload(createForm)) : await adminApi.createStaff(formToPayload(createForm));
+      setCreatePhoto(null);
 
       setStaff((prev) => [...prev, created]);
 
@@ -896,6 +900,7 @@ export const AdminStaffPage = () => {
                         fontWeight: 600,
                       }}
                     >
+                      <MediaImage src={employee.photo_url} alt={`Тренер: ${employee.display_name}`} sx={{width:48,height:48,objectFit:"cover",borderRadius:2,mr:1}} />
                       {employee.display_name}
                     </Typography>
 
@@ -1366,6 +1371,7 @@ export const AdminStaffPage = () => {
               value={createForm}
               onChange={setCreateForm}
             />
+            <ImageUpload label="Фото нового тренера" onFile={setCreatePhoto} disabled={isCreating} />
 
             {createError && (
               <Alert
@@ -1386,7 +1392,7 @@ export const AdminStaffPage = () => {
             >
               <Button
                 type="button"
-                onClick={() => setIsCreateOpen(false)}
+                onClick={() => { setIsCreateOpen(false); setCreatePhoto(null); }}
                 disabled={isCreating}
                 sx={{
                   ...secondaryButtonSx,

@@ -1,3 +1,4 @@
+import { MediaImage } from "../../../shared/ui/MediaImage";
 import { useContext, useEffect, useState, type FormEvent } from "react";
 import {
   Link,
@@ -8,7 +9,6 @@ import {
 } from "react-router-dom";
 import {
   Alert,
-  Avatar,
   Box,
   Button,
   Card,
@@ -93,7 +93,7 @@ export function StaffLayout() {
           >
             <Typography>{auth.user?.full_name}</Typography>
             <Button component={Link} to="/">
-              На сайт
+              Перейти на сайт
             </Button>
             <Button
               onClick={() => {
@@ -206,6 +206,8 @@ function LessonCards({
               sx={{ gap: 2, flexWrap: "wrap", justifyContent: "space-between" }}
             >
               <Box>
+                <MediaImage src={lesson.service_image_url} alt={`Услуга: ${lesson.service_name}`} sx={{width:100,height:64,objectFit:"cover",borderRadius:2}} />
+                <MediaImage src={lesson.staff_photo_url} alt={`Тренер: ${lesson.staff_name}`} sx={{width:40,height:40,objectFit:"cover",borderRadius:"50%",ml:1}} />
                 <Typography variant="h6">{lesson.service_name}</Typography>
                 <Typography>
                   {when(lesson.starts_at)} — {when(lesson.ends_at)}
@@ -706,10 +708,10 @@ export function StaffProfilePage() {
       {data && (
         <Card>
           <CardContent>
-            <Avatar
+            <MediaImage
               src={data.staff.photo_url ?? undefined}
               alt={data.staff.display_name}
-              sx={{ width: 96, height: 96 }}
+              sx={{ width: 96, height: 96, objectFit: "cover", borderRadius: "50%" }}
             />
             <Typography variant="h6">{data.staff.display_name}</Typography>
             <Typography>

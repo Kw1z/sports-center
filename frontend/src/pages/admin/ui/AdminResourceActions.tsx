@@ -1,3 +1,4 @@
+import { ImageUpload } from "../../../shared/ui/ImageUpload";
 import { useState, type FormEvent } from "react";
 import {
   Alert,
@@ -129,18 +130,16 @@ export function AdminServiceActions({
       setBusy(false);
     }
   }
+  const openEditor = () => {
+    setName(service.name);
+    setDescription(service.description ?? "");
+    setError("");
+    setOpen(true);
+  };
   return (
     <>
-      <Button
-        onClick={() => {
-          setName(service.name);
-          setDescription(service.description ?? "");
-          setError("");
-          setOpen(true);
-        }}
-      >
-        Описание
-      </Button>
+      <Button onClick={openEditor}>Описание</Button>
+      <Button onClick={openEditor}>Изображение</Button>
       <Button disabled={busy} onClick={() => void toggle()}>
         {service.is_active ? "Отключить" : "Включить"}
       </Button>
@@ -171,6 +170,13 @@ export function AdminServiceActions({
               value={name}
               onChange={(e) => setName(e.target.value)}
               slotProps={{ htmlInput: { maxLength: 100 } }}
+            />
+            <ImageUpload
+              label="Изображение услуги"
+              currentUrl={service.image_url}
+              endpoint={`/admin/services/${service.id}/image`}
+              field="image_url"
+              onSaved={(url) => onUpdated({ ...service, image_url: url })}
             />
             <TextField
               multiline
