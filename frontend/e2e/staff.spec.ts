@@ -23,7 +23,11 @@ async function login(page: Page, role: string) {
   await page.locator("[name=password]").fill(credentials.password);
   await page.locator("button[type=submit]").click();
   await page.waitForURL(
-    role.includes("staff") ? "**/staff" : role === "admin" ? "**/admin" : "**/",
+    role.includes("staff")
+      ? "**/staff/schedule"
+      : role === "admin"
+        ? "**/admin"
+        : "**/",
   );
 }
 async function section(page: Page, label: string) {
@@ -34,7 +38,7 @@ async function section(page: Page, label: string) {
     .click();
 }
 
-test("staff: seven sections, attendance, completion, profile, password rotation and logout", async ({
+test("staff: three sections, calendar, attendance, completion, profile, password rotation and logout", async ({
   page,
 }) => {
   test.setTimeout(90000);
@@ -45,17 +49,42 @@ test("staff: seven sections, attendance, completion, profile, password rotation 
   });
   await login(page, "other_staff");
   await expect(
-    page.getByRole("heading", { name: "Обзор", exact: true }),
+    page.getByRole("heading", { name: "Моё расписание", exact: true }),
   ).toBeVisible();
-  await section(page, "Расписание");
+  await page.getByRole("button", { name: "Открыть меню тренера" }).click();
+  const navigation = page.getByRole("navigation", {
+    name: "Разделы кабинета тренера",
+  });
+  await expect(navigation.getByRole("link")).toHaveText([
+    "Моё расписание",
+    "Мой профиль",
+    "Настройки",
+  ]);
+  await navigation
+    .getByRole("link", { name: "Моё расписание", exact: true })
+    .click();
+  await expect(
+    page
+      .getByRole("region", { name: "Календарь расписания" })
+      .getByRole("button"),
+  ).toHaveCount(7);
+  const calendar=page.getByRole('region',{name:'Календарь расписания'});
+  const firstDay=await calendar.getByRole('button').first().getAttribute('aria-label');
+  await calendar.getByRole('button').last().click();
+  await expect(calendar.getByRole('button').last()).toHaveAttribute('aria-pressed','true');
+  await page.getByRole('button',{name:'Следующая неделя',exact:true}).click();
+  await expect(calendar.getByRole('button').first()).not.toHaveAttribute('aria-label',firstDay!);
+  await page.getByRole('button',{name:'Предыдущая неделя',exact:true}).click();
+  await expect(calendar.getByRole('button').first()).toHaveAttribute('aria-label',firstDay!);
   await page.getByRole("button", { name: "Сегодня", exact: true }).click();
   await expect(page.getByText("Занятий за выбранный период нет")).toBeVisible();
-  await page.getByRole("button", { name: "Неделя +", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Следующая неделя", exact: true })
+    .click();
   await page.getByRole("button", { name: "Все даты", exact: true }).click();
   await expect(
     page.getByRole("button", { name: "Подробнее" }).first(),
   ).toBeVisible();
-  await section(page, "Занятия");
   await page.getByLabel("Статус", { exact: true }).click();
   await page.getByRole("option", { name: "Прошедшие", exact: true }).click();
   await page.getByRole("button", { name: "Подробнее" }).click();
@@ -63,27 +92,18 @@ test("staff: seven sections, attendance, completion, profile, password rotation 
   await expect(
     dialog.getByRole("button", { name: "Завершить занятие" }),
   ).toBeDisabled();
-  await dialog.getByRole("button", { name: "Не явился", exact: true }).click();
+  await dialog.getByRole("button", { name: /^Действия:/ }).click();
+  await page.getByRole("menuitem", { name: "Не явился", exact: true }).click();
   await expect(
     dialog.getByRole("button", { name: "Завершить занятие" }),
   ).toBeEnabled();
   await dialog.getByRole("button", { name: "Завершить занятие" }).click();
   await expect(dialog.getByText(/Завершено/)).toBeVisible();
+  const summaryResponse=page.waitForResponse(r=>r.url().endsWith('/api/staff/me/schedule-summary')&&r.status()===200);
   await dialog.getByRole("button", { name: "Закрыть" }).click();
-  await section(page, "Клиенты");
-  await page.getByLabel("Поиск клиента").fill("other_client");
-  await page.getByRole("button", { name: "История занятий" }).click();
-  await expect(page.getByRole("dialog").getByText(/Не явился/)).toBeVisible();
-  await page
-    .getByRole("dialog")
-    .getByRole("button", { name: "Закрыть" })
-    .click();
-  await section(page, "Статистика");
-  await expect(
-    page.getByRole("heading", { name: "Статистика", exact: true }),
-  ).toBeVisible();
-  await expect(page.getByText("По услугам", { exact: true })).toBeVisible();
-  await section(page, "Профиль");
+  const summary=await (await summaryResponse).json();
+  await expect(page.getByText('Проведено за месяц',{exact:true}).locator('..').getByText(String(summary.completed_month),{exact:true})).toBeVisible();
+  await section(page, "Мой профиль");
   await page.getByLabel("Имя аккаунта").fill("Тренер после изменения");
   await page.getByRole("button", { name: "Сохранить профиль" }).click();
   await expect(
@@ -112,9 +132,9 @@ test("staff: seven sections, attendance, completion, profile, password rotation 
   });
   expect(revoked.status()).toBe(401);
   await page.setViewportSize({ width: 390, height: 844 });
-  await section(page, "Обзор");
+  await section(page, "Моё расписание");
   await expect(
-    page.getByRole("heading", { name: "Обзор", exact: true }),
+    page.getByRole("heading", { name: "Моё расписание", exact: true }),
   ).toBeVisible();
   expect(
     await page.evaluate(
@@ -150,7 +170,10 @@ test("admin service details, activation and guarded delete are functional", asyn
     .getByText(fixture().service_name, { exact: true })
     .locator("..")
     .locator("..");
-  await row.getByRole("button", { name: "Описание", exact: true }).click();
+  await row.getByRole("button", { name: /^Действия:/ }).click();
+  await page
+    .getByRole("menuitem", { name: "Редактировать описание", exact: true })
+    .click();
   const dialog = page.getByRole("dialog");
   await dialog
     .getByLabel("Описание услуги", { exact: true })
@@ -160,17 +183,15 @@ test("admin service details, activation and guarded delete are functional", asyn
   await expect(
     row.getByText("Описание сохранено через Playwright", { exact: true }),
   ).toBeVisible();
-  await row.getByRole("button", { name: "Отключить", exact: true }).click();
+  await row.getByRole("button", { name: /^Действия:/ }).click();
+  await page.getByRole("menuitem", { name: "Отключить", exact: true }).click();
+  await row.getByRole("button", { name: /^Действия:/ }).click();
   await expect(
-    row.getByRole("button", { name: "Включить", exact: true }),
+    page.getByRole("menuitem", { name: "Включить", exact: true }),
   ).toBeEnabled();
-  await row.getByRole("button", { name: "Включить", exact: true }).click();
-  await row
-    .getByRole("button", {
-      name: `Удалить ${fixture().service_name}`,
-      exact: true,
-    })
-    .click();
+  await page.getByRole("menuitem", { name: "Включить", exact: true }).click();
+  await row.getByRole("button", { name: /^Действия:/ }).click();
+  await page.getByRole("menuitem", { name: "Удалить", exact: true }).click();
   await page.getByRole("button", { name: "Подтвердить удаление" }).click();
   await expect(page.getByRole("dialog").getByRole("alert")).toBeVisible();
   await page
@@ -179,8 +200,13 @@ test("admin service details, activation and guarded delete are functional", asyn
     .click();
 });
 
-for (const [width, height] of [[390, 844], [768, 1024], [1366, 768], [1920, 1080]]) {
-  test(`staff: all sections render without overflow or console errors at ${width}px`, async ({
+for (const [width, height] of [
+  [390, 844],
+  [768, 1024],
+  [1366, 768],
+  [1920, 1080],
+]) {
+  test(`staff: retained sections and redirects render without overflow or console errors at ${width}px`, async ({
     page,
   }) => {
     test.setTimeout(60000);
@@ -189,19 +215,21 @@ for (const [width, height] of [[390, 844], [768, 1024], [1366, 768], [1920, 1080
     page.on("console", (e) => {
       if (e.type() === "error") errors.push(e.text());
     });
-      await page.setViewportSize({ width, height });
+    await page.setViewportSize({ width, height });
     await login(page, "staff");
     for (const route of [
-      "",
       "/schedule",
+      "/profile",
+      "/settings",
+      "",
       "/lessons",
       "/clients",
       "/statistics",
-      "/profile",
-      "/settings",
     ]) {
       await page.goto("/staff" + route);
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      if (["", "/lessons", "/clients", "/statistics"].includes(route))
+        await expect(page).toHaveURL(/\/staff\/schedule$/);
       await expect(page.getByLabel("Загрузка данных")).toHaveCount(0);
       expect(
         await page.evaluate(
@@ -210,7 +238,7 @@ for (const [width, height] of [[390, 844], [768, 1024], [1366, 768], [1920, 1080
       ).toBe(true);
       if (process.env.BLUEPULSE_SCREENSHOTS) {
         await page.screenshot({
-          path: `${process.env.BLUEPULSE_SCREENSHOTS}/staff-${width}-${route.slice(1) || "overview"}.png`,
+          path: `${process.env.BLUEPULSE_SCREENSHOTS}/staff-${width}-${route.slice(1) || "redirect"}.png`,
           fullPage: true,
         });
       }
@@ -252,10 +280,11 @@ test("admin can delete unused services, rooms and staff through confirmation dia
     const id = (await created.json()).id;
     await page.goto(`/admin/${resource}`);
     const button = page.getByRole("button", {
-      name: `Удалить ${name}`,
+      name: `Действия: ${name}`,
       exact: true,
     });
     await button.click();
+    await page.getByRole("menuitem", { name: "Удалить", exact: true }).click();
     const response = page.waitForResponse(
       (r) =>
         r.url().endsWith(`/api/admin/${resource}/${id}`) &&

@@ -69,25 +69,4 @@ export const sessionsApi = {
     return response.json();
   },
 
-  // Собственное расписание сотрудника (роль staff)
-  getMyStaff: async (
-    token: string,
-    period?: SessionPeriod
-  ): Promise<TrainingSession[]> => {
-    const response = await fetch(
-      `/api/staff/me/sessions${buildPeriodQuery(period)}`,
-      {
-        cache: "no-store",
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      }
-    );
-
-    if (!response.ok) {
-      throw new Error("Не удалось загрузить моё расписание");
-    }
-
-    return response.json();
-  },
 };

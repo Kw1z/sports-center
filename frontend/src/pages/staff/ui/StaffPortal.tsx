@@ -1,3 +1,5 @@
+import { ActionMenu } from "../../../shared/ui/ActionMenu";
+import { currentWeekStart } from "../../../shared/lib/week";
 import { MediaImage } from "../../../shared/ui/MediaImage";
 import { useContext, useEffect, useState, type FormEvent } from "react";
 import {
@@ -30,23 +32,17 @@ import { AuthContext } from "../../../features/authorization/model/AuthContext";
 import { authApi } from "../../../shared/api/auth";
 import {
   staffRequest,
-  type Client,
-  type Dashboard,
+  type ScheduleSummary,
   type Lesson,
   type LessonDetail,
   type StaffProfile,
-  type Statistics,
 } from "../../../shared/api/staff";
 import MenuIcon from "@mui/icons-material/Menu";
 import { useNow } from "../../../shared/lib/useNow";
 
 const sections = [
-  ["", "Обзор"],
-  ["schedule", "Расписание"],
-  ["lessons", "Занятия"],
-  ["clients", "Клиенты"],
-  ["statistics", "Статистика"],
-  ["profile", "Профиль"],
+  ["schedule", "Моё расписание"],
+  ["profile", "Мой профиль"],
   ["settings", "Настройки"],
 ];
 const names: Record<string, string> = {
@@ -174,16 +170,30 @@ function useRemote<T>(path: string) {
 }
 function Metrics({ items }: { items: [string, number | string][] }) {
   return (
-    <Stack direction="row" sx={{ gap: 2, flexWrap: "wrap", my: 2 }}>
+    <Box
+      sx={{
+        display: "grid",
+        gridTemplateColumns: "repeat(3,minmax(0,1fr))",
+        gap: { xs: 1, sm: 2 },
+        my: 2,
+      }}
+    >
       {items.map(([label, value]) => (
-        <Card key={label} sx={{ minWidth: 150, flex: 1 }}>
-          <CardContent>
-            <Typography color="text.secondary">{label}</Typography>
-            <Typography variant="h4">{value}</Typography>
+        <Card key={label}>
+          <CardContent sx={{ p: 1.5, "&:last-child": { pb: 1.5 } }}>
+            <Typography
+              color="text.secondary"
+              sx={{ fontSize: { xs: 12, sm: 14 }, minHeight: 36 }}
+            >
+              {label}
+            </Typography>
+            <Typography variant="h5" sx={{ fontWeight: 700 }}>
+              {value}
+            </Typography>
           </CardContent>
         </Card>
       ))}
-    </Stack>
+    </Box>
   );
 }
 function LessonCards({
@@ -206,8 +216,27 @@ function LessonCards({
               sx={{ gap: 2, flexWrap: "wrap", justifyContent: "space-between" }}
             >
               <Box>
-                <MediaImage src={lesson.service_image_url} alt={`Услуга: ${lesson.service_name}`} sx={{width:100,height:64,objectFit:"cover",borderRadius:2}} />
-                <MediaImage src={lesson.staff_photo_url} alt={`Тренер: ${lesson.staff_name}`} sx={{width:40,height:40,objectFit:"cover",borderRadius:"50%",ml:1}} />
+                <MediaImage
+                  src={lesson.service_image_url}
+                  alt={`Услуга: ${lesson.service_name}`}
+                  sx={{
+                    width: 100,
+                    height: 64,
+                    objectFit: "cover",
+                    borderRadius: 2,
+                  }}
+                />
+                <MediaImage
+                  src={lesson.staff_photo_url}
+                  alt={`Тренер: ${lesson.staff_name}`}
+                  sx={{
+                    width: 40,
+                    height: 40,
+                    objectFit: "cover",
+                    borderRadius: "50%",
+                    ml: 1,
+                  }}
+                />
                 <Typography variant="h6">{lesson.service_name}</Typography>
                 <Typography>
                   {when(lesson.starts_at)} — {when(lesson.ends_at)}
@@ -225,43 +254,8 @@ function LessonCards({
     </Stack>
   );
 }
-export function StaffOverview() {
-  const { data, error } = useRemote<Dashboard>("/dashboard");
-  const navigate = useNavigate();
-  return (
-    <>
-      <Typography variant="h4" component="h1">
-        Обзор
-      </Typography>
-      <Button component={Link} to="/staff/schedule">
-        Открыть расписание
-      </Button>
-      {!data && !error && <LinearProgress aria-label="Загрузка данных" />}
-      {error && <Alert severity="error">{error}</Alert>}
-      {data && (
-        <>
-          <Typography>Здравствуйте, {data.display_name}</Typography>
-          <Metrics
-            items={[
-              ["Сегодня", data.today],
-              ["Предстоящие занятия", data.upcoming_count],
-              ["Клиентов на предстоящие", data.registered],
-              ["Завершено в этом месяце", data.completed_month],
-              ["Заполняемость", `${data.occupancy}%`],
-            ]}
-          />
-          <Typography variant="h5" sx={{ mb: 2 }}>
-            Ближайшие занятия
-          </Typography>
-          <LessonCards
-            lessons={data.next_lessons}
-            onSelect={(id) => navigate(`/staff/lessons?lesson=${id}`)}
-          />
-        </>
-      )}
-    </>
-  );
-}
+const dateKey = (date: Date) =>
+  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 function Period({
   start,
   end,
@@ -299,11 +293,19 @@ const periodQuery = (start: string, end: string) => {
   return p.size ? "?" + p : "";
 };
 
-export function StaffLessons() {
+export function StaffSchedule() {
   const location = useLocation();
-  const schedule = location.pathname.endsWith("/schedule");
-  const [start, setStart] = useState("");
-  const [end, setEnd] = useState("");
+  const {
+    data: summary,
+    error: summaryError,
+    reload: reloadSummary,
+  } = useRemote<ScheduleSummary>("/schedule-summary");
+  const [start, setStart] = useState(() =>
+    dateKey(currentWeekStart(new Date())),
+  );
+  const [end, setEnd] = useState(() =>
+    dateKey(currentWeekStart(new Date(), 1)),
+  );
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("all");
   const { data, error, reload } = useRemote<Lesson[]>(
@@ -314,6 +316,35 @@ export function StaffLessons() {
     return value > 0 ? value : null;
   });
   const now = useNow();
+  const calendarStart = currentWeekStart(
+    start ? new Date(start + "T00:00:00") : new Date(now),
+  );
+  const days = Array.from({ length: 7 }, (_, i) => {
+    const date = new Date(calendarStart);
+    date.setDate(date.getDate() + i);
+    return date;
+  });
+  function selectDay(date: Date) {
+    const next = new Date(date);
+    next.setDate(next.getDate() + 1);
+    setStart(dateKey(date));
+    setEnd(dateKey(next));
+  }
+  function isSelectedDay(date: Date) {
+    const next = new Date(date);
+    next.setDate(next.getDate() + 1);
+    return start === dateKey(date) && end === dateKey(next);
+  }
+  function selectWeek(offset = 0) {
+    const first = currentWeekStart(
+      start ? new Date(start + "T00:00:00") : new Date(now),
+      offset,
+    );
+    const next = new Date(first);
+    next.setDate(next.getDate() + 7);
+    setStart(dateKey(first));
+    setEnd(dateKey(next));
+  }
   const filtered = (data ?? []).filter(
     (l) =>
       l.service_name.toLowerCase().includes(search.toLowerCase()) &&
@@ -324,39 +355,33 @@ export function StaffLessons() {
           l.status === "open" &&
           new Date(l.starts_at).getTime() > now)),
   );
-  function shift(days: number) {
-    const date = start ? new Date(start + "T00:00:00") : new Date();
-    const until = end ? new Date(end + "T00:00:00") : new Date(date);
-    if (!end) until.setDate(until.getDate() + 1);
-    const local = (d: Date) =>
-      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-    date.setDate(date.getDate() + days);
-    until.setDate(until.getDate() + days);
-    setStart(local(date));
-    setEnd(local(until));
-  }
-  function quick(days: number) {
-    const date = new Date();
-    date.setHours(0, 0, 0, 0);
-    const until = new Date(date);
-    until.setDate(until.getDate() + days);
-    const local = (d: Date) =>
-      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-    setStart(local(date));
-    setEnd(local(until));
-  }
   return (
     <>
       <Typography component="h1" variant="h4">
-        {schedule ? "Моё расписание" : "Мои занятия"}
+        Моё расписание
       </Typography>
+      {summary && (
+        <Metrics
+          items={[
+            ["Занятий сегодня", summary.today],
+            ["На текущей неделе", summary.week],
+            ["Проведено за месяц", summary.completed_month],
+          ]}
+        />
+      )}
+      {summaryError && <Alert severity="error">{summaryError}</Alert>}
       <Stack direction="row" sx={{ gap: 1, mt: 2, flexWrap: "wrap" }}>
-        <Button onClick={() => shift(-7)}>− Неделя</Button>
-        <Button onClick={() => shift(-1)}>− День</Button>
-        <Button onClick={() => quick(1)}>Сегодня</Button>
-        <Button onClick={() => quick(7)}>Семь дней</Button>
-        <Button onClick={() => shift(1)}>День +</Button>
-        <Button onClick={() => shift(7)}>Неделя +</Button>
+        <Button onClick={() => selectWeek(-1)}>Предыдущая неделя</Button>
+        <Button onClick={() => selectDay(new Date(now))}>Сегодня</Button>
+        <Button
+          onClick={() => {
+            setStart(dateKey(currentWeekStart(new Date(now))));
+            setEnd(dateKey(currentWeekStart(new Date(now), 1)));
+          }}
+        >
+          Текущая неделя
+        </Button>
+        <Button onClick={() => selectWeek(1)}>Следующая неделя</Button>
         <Button
           onClick={() => {
             setStart("");
@@ -366,7 +391,64 @@ export function StaffLessons() {
           Все даты
         </Button>
       </Stack>
-      <Period {...{ start, end, setStart, setEnd }} />
+      <Box component="section" aria-label="Календарь расписания" sx={{ my: 2 }}>
+        <Typography sx={{ mb: 1, fontWeight: 600 }}>
+          {calendarStart.toLocaleDateString("ru-RU", {
+            day: "numeric",
+            month: "long",
+            year: "numeric",
+          })}{" "}
+          —{" "}
+          {days[6].toLocaleDateString("ru-RU", {
+            day: "numeric",
+            month: "long",
+            year: "numeric",
+          })}
+        </Typography>
+        <Box
+          sx={{
+            display: "grid",
+            gridTemplateColumns: "repeat(7,minmax(0,1fr))",
+            gap: { xs: 0.5, sm: 1 },
+          }}
+        >
+          {days.map((date) => (
+            <Button
+              key={dateKey(date)}
+              aria-label={date.toLocaleDateString("ru-RU", {
+                weekday: "long",
+                day: "numeric",
+                month: "long",
+                year: "numeric",
+              })}
+              aria-pressed={isSelectedDay(date)}
+              onClick={() => selectDay(date)}
+              variant={isSelectedDay(date) ? "contained" : "outlined"}
+              sx={{
+                minWidth: 0,
+                px: 0.5,
+                py: 1,
+                flexDirection: "column",
+                textTransform: "none",
+              }}
+            >
+              <span>
+                {date.toLocaleDateString("ru-RU", { weekday: "short" })}
+              </span>
+              <strong>{date.getDate()}</strong>
+            </Button>
+          ))}
+        </Box>
+      </Box>
+      <Box component="details" sx={{ my: 2 }}>
+        <Typography
+          component="summary"
+          sx={{ cursor: "pointer", color: "primary.main" }}
+        >
+          Произвольный период
+        </Typography>
+        <Period {...{ start, end, setStart, setEnd }} />
+      </Box>
       <Stack direction="row" sx={{ gap: 2, mb: 2, flexWrap: "wrap" }}>
         <TextField
           label="Поиск по услуге"
@@ -402,6 +484,7 @@ export function StaffLessons() {
           close={() => {
             setSelected(null);
             reload();
+            reloadSummary();
           }}
         />
       )}
@@ -456,35 +539,40 @@ function LessonDialog({ id, close }: { id: number; close: () => void }) {
                   direction="row"
                   sx={{ gap: 1, flexWrap: "wrap", alignItems: "center" }}
                 >
-                  <Typography sx={{ flex: 1 }}>
+                  <Typography
+                    sx={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}
+                  >
                     {p.full_name} · {names[p.status]}
                   </Typography>
                   {p.status === "reserved" && canMark && (
                     <>
-                      <Button
+                      <ActionMenu
+                        label={p.full_name}
                         disabled={busy}
-                        onClick={() =>
-                          mutate(
-                            `/lessons/${id}/bookings/${p.booking_id}/attendance`,
-                            "PATCH",
-                            { status: "attended" },
-                          )
-                        }
-                      >
-                        Посетил
-                      </Button>
-                      <Button
-                        disabled={busy}
-                        onClick={() =>
-                          mutate(
-                            `/lessons/${id}/bookings/${p.booking_id}/attendance`,
-                            "PATCH",
-                            { status: "no_show" },
-                          )
-                        }
-                      >
-                        Не явился
-                      </Button>
+                        items={[
+                          {
+                            label: "Посетил",
+                            icon: "check",
+                            onSelect: () =>
+                              void mutate(
+                                `/lessons/${id}/bookings/${p.booking_id}/attendance`,
+                                "PATCH",
+                                { status: "attended" },
+                              ),
+                          },
+                          {
+                            label: "Не явился",
+                            icon: "cancel",
+                            onSelect: () =>
+                              void mutate(
+                                `/lessons/${id}/bookings/${p.booking_id}/attendance`,
+                                "PATCH",
+                                { status: "no_show" },
+                              ),
+                            danger: true,
+                          },
+                        ]}
+                      />
                     </>
                   )}
                 </Stack>
@@ -509,138 +597,6 @@ function LessonDialog({ id, close }: { id: number; close: () => void }) {
         </Button>
       </DialogActions>
     </Dialog>
-  );
-}
-export function StaffClients() {
-  const { data, error } = useRemote<Client[]>("/clients");
-  const [search, setSearch] = useState("");
-  const [selected, setSelected] = useState<Client>();
-  const visibleClients = data?.filter((c) =>
-    c.full_name.toLowerCase().includes(search.toLowerCase()),
-  );
-  return (
-    <>
-      <Typography component="h1" variant="h4">
-        Мои клиенты
-      </Typography>
-      <TextField
-        label="Поиск клиента"
-        value={search}
-        onChange={(e) => setSearch(e.target.value)}
-        sx={{ my: 2 }}
-      />
-      {!data && !error && <LinearProgress aria-label="Загрузка данных" />}
-      {error && <Alert severity="error">{error}</Alert>}
-      <Stack sx={{ gap: 2 }}>
-        {visibleClients?.map((c) => (
-          <Card key={c.id}>
-            <CardContent>
-              <Typography variant="h6">{c.full_name}</Typography>
-              <Typography>
-                Посещений: {c.attended} · Неявок: {c.no_show} · Предстоящих:{" "}
-                {c.upcoming}
-              </Typography>
-              <Button onClick={() => setSelected(c)}>История занятий</Button>
-            </CardContent>
-          </Card>
-        ))}
-        {data?.length === 0 && (
-          <Alert severity="info">
-            Пока нет клиентов, записанных на ваши занятия
-          </Alert>
-        )}
-        {!!data?.length && visibleClients?.length === 0 && (
-          <Alert severity="info">Клиенты не найдены</Alert>
-        )}
-      </Stack>
-      <Dialog
-        open={!!selected}
-        onClose={() => setSelected(undefined)}
-        fullWidth
-      >
-        <DialogTitle>{selected?.full_name}</DialogTitle>
-        <DialogContent>
-          <Stack sx={{ gap: 2 }}>
-            {selected?.history.map((h) => (
-              <Typography key={h.lesson_id}>
-                {when(h.starts_at)} · {h.service_name} · {names[h.status]}
-              </Typography>
-            ))}
-          </Stack>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setSelected(undefined)}>Закрыть</Button>
-        </DialogActions>
-      </Dialog>
-    </>
-  );
-}
-export function StaffStatistics() {
-  const [start, setStart] = useState("");
-  const [end, setEnd] = useState("");
-  const { data, error } = useRemote<Statistics>(
-    "/statistics" + periodQuery(start, end),
-  );
-  return (
-    <>
-      <Typography component="h1" variant="h4">
-        Статистика
-      </Typography>
-      <Period {...{ start, end, setStart, setEnd }} />
-      {!data && !error && <LinearProgress aria-label="Загрузка данных" />}
-      {error && <Alert severity="error">{error}</Alert>}
-      {data && (
-        <>
-          <Metrics
-            items={[
-              ["Завершено", data.completed],
-              ["Посещений", data.visits],
-              ["Неявок", data.no_show],
-              ["Заполняемость", `${data.occupancy}%`],
-              ["Посещаемость", `${data.attendance_rate}%`],
-            ]}
-          />
-          {!data.completed && (
-            <Alert severity="info">
-              Нет завершённых занятий за выбранный период
-            </Alert>
-          )}
-          {[
-            [
-              "По услугам",
-              data.services.map((s) => ({ label: s.name, count: s.count })),
-            ],
-            [
-              "По дням",
-              data.daily.map((s) => ({ label: s.date, count: s.count })),
-            ],
-          ].map(([title, values]) => (
-            <Box key={String(title)} sx={{ my: 3 }}>
-              <Typography variant="h6">{String(title)}</Typography>
-              {(values as { label: string; count: number }[]).map((v) => (
-                <Box key={v.label} sx={{ my: 1 }}>
-                  <Typography>
-                    {v.label}: {v.count}
-                  </Typography>
-                  <LinearProgress
-                    variant="determinate"
-                    value={
-                      data.completed ? (v.count / data.completed) * 100 : 0
-                    }
-                    aria-label={`${v.label}: ${v.count}`}
-                    sx={{ height: 12, borderRadius: 2 }}
-                  />
-                </Box>
-              ))}
-            </Box>
-          ))}
-          <Typography color="text.secondary">
-            Заполняемость — средняя доля занятых мест в неотменённых занятиях.
-            Посещаемость — доля посещений среди итоговых отметок.
-          </Typography>
-        </>
-      )}
-    </>
   );
 }
 export function StaffProfilePage() {
@@ -711,7 +667,12 @@ export function StaffProfilePage() {
             <MediaImage
               src={data.staff.photo_url ?? undefined}
               alt={data.staff.display_name}
-              sx={{ width: 96, height: 96, objectFit: "cover", borderRadius: "50%" }}
+              sx={{
+                width: 96,
+                height: 96,
+                objectFit: "cover",
+                borderRadius: "50%",
+              }}
             />
             <Typography variant="h6">{data.staff.display_name}</Typography>
             <Typography>

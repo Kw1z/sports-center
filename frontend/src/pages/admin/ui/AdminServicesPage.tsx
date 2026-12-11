@@ -411,6 +411,7 @@ export const AdminServicesPage = () => {
             bgcolor: "#FFFFFF",
             borderRadius: "16px",
             p: "12px",
+            overflowX: "auto",
             mt: { xs: 4, lg: "63px" },
           }}
         >
@@ -423,10 +424,8 @@ export const AdminServicesPage = () => {
               px: "14px",
               display: "grid",
               alignItems: "center",
-              gridTemplateColumns: {
-                xs: "minmax(0, 2fr) minmax(0, 1fr)",
-                lg: "minmax(0, 300fr) minmax(0, 200fr) minmax(0, 190fr) minmax(0, 190fr) minmax(0, 150fr)",
-              },
+              gridTemplateColumns: "minmax(0, 300fr) minmax(0, 200fr) minmax(0, 190fr) minmax(0, 190fr) minmax(0, 150fr)",
+              minWidth: 720,
               gap: 1,
             }}
           >
@@ -455,10 +454,8 @@ export const AdminServicesPage = () => {
                   px: "14px",
                   display: "grid",
                   alignItems: "center",
-                  gridTemplateColumns: {
-                    xs: "minmax(0, 2fr) minmax(0, 1fr)",
-                    lg: "minmax(0, 300fr) minmax(0, 200fr) minmax(0, 190fr) minmax(0, 190fr) minmax(0, 150fr)",
-                  },
+                  gridTemplateColumns: "minmax(0, 300fr) minmax(0, 200fr) minmax(0, 190fr) minmax(0, 190fr) minmax(0, 150fr)",
+                  minWidth: 720,
                   gap: 1,
                   minHeight: 57,
                   py: "12px",
@@ -506,21 +503,9 @@ export const AdminServicesPage = () => {
                   {formatPrice(Number(service.price), service.currency_code)}
                 </Typography>
                 <Box>
-                  <Button
-                    onClick={() => openPriceDialog(service)}
-                    sx={{
-                      color: "#176BFF",
-                      fontSize: 15,
-                      fontWeight: 600,
-                      textTransform: "none",
-                      px: 0,
-                      minWidth: 0,
-                    }}
-                  >
-                    Изменить
-                  </Button>
                   <AdminServiceActions
                     service={service}
+                    onEditPrice={() => openPriceDialog(service)}
                     onUpdated={updated => setServices(prev => prev.map(item => item.id === updated.id ? updated : item))}
                     onDeleted={() => setServices(prev => prev.filter(item => item.id !== service.id))}
                   />

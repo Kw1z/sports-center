@@ -1,5 +1,6 @@
 import { ImageUpload } from "../../../shared/ui/ImageUpload";
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
+import { ActionMenu } from "../../../shared/ui/ActionMenu";
 import {
   Alert,
   Button,
@@ -24,11 +25,13 @@ export function AdminDeleteButton({
   id,
   name,
   onDeleted,
+  renderTrigger,
 }: {
   resource: "services" | "rooms" | "staff";
   id: number;
   name: string;
   onDeleted: () => void;
+  renderTrigger?: (open: () => void) => ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -51,16 +54,23 @@ export function AdminDeleteButton({
   }
   return (
     <>
-      <Button
-        color="error"
-        aria-label={`Удалить ${name}`}
-        onClick={() => {
+      {renderTrigger ? (
+        renderTrigger(() => {
           setError("");
           setOpen(true);
-        }}
-      >
-        Удалить
-      </Button>
+        })
+      ) : (
+        <Button
+          color="error"
+          aria-label={`Удалить ${name}`}
+          onClick={() => {
+            setError("");
+            setOpen(true);
+          }}
+        >
+          Удалить
+        </Button>
+      )}
       <Dialog open={open} onClose={busy ? undefined : () => setOpen(false)}>
         <DialogTitle>Удалить «{name}»?</DialogTitle>
         <DialogContent>
@@ -84,10 +94,12 @@ export function AdminServiceActions({
   service,
   onUpdated,
   onDeleted,
+  onEditPrice,
 }: {
   service: AdminService;
   onUpdated: (s: AdminService) => void;
   onDeleted: () => void;
+  onEditPrice: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState(service.name);
@@ -138,16 +150,41 @@ export function AdminServiceActions({
   };
   return (
     <>
-      <Button onClick={openEditor}>Описание</Button>
-      <Button onClick={openEditor}>Изображение</Button>
-      <Button disabled={busy} onClick={() => void toggle()}>
-        {service.is_active ? "Отключить" : "Включить"}
-      </Button>
       <AdminDeleteButton
         resource="services"
         id={service.id}
         name={service.name}
         onDeleted={onDeleted}
+        renderTrigger={(openDelete) => (
+          <ActionMenu
+            label={service.name}
+            disabled={busy}
+            items={[
+              { label: "Изменить", icon: "edit", onSelect: onEditPrice },
+              {
+                label: "Редактировать описание",
+                icon: "description",
+                onSelect: openEditor,
+              },
+              {
+                label: "Изменить изображение",
+                icon: "image",
+                onSelect: openEditor,
+              },
+              {
+                label: service.is_active ? "Отключить" : "Включить",
+                icon: "status",
+                onSelect: () => void toggle(),
+              },
+              {
+                label: "Удалить",
+                icon: "delete",
+                onSelect: openDelete,
+                danger: true,
+              },
+            ]}
+          />
+        )}
       />
       {error && !open && <Alert severity="error">{error}</Alert>}
       <Dialog
@@ -201,5 +238,46 @@ export function AdminServiceActions({
         </DialogActions>
       </Dialog>
     </>
+  );
+}
+
+export function AdminEntityActions({
+  resource,
+  id,
+  name,
+  onEdit,
+  onDeleted,
+}: {
+  resource: "rooms" | "staff";
+  id: number;
+  name: string;
+  onEdit: () => void;
+  onDeleted: () => void;
+}) {
+  return (
+    <AdminDeleteButton
+      resource={resource}
+      id={id}
+      name={name}
+      onDeleted={onDeleted}
+      renderTrigger={(openDelete) => (
+        <ActionMenu
+          label={name}
+          items={[
+            {
+              label: resource === "staff" ? "Настроить" : "Изменить",
+              icon: "edit",
+              onSelect: onEdit,
+            },
+            {
+              label: "Удалить",
+              icon: "delete",
+              onSelect: openDelete,
+              danger: true,
+            },
+          ]}
+        />
+      )}
+    />
   );
 }

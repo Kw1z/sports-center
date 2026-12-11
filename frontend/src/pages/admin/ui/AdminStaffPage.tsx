@@ -1,7 +1,7 @@
 import { MediaImage } from "../../../shared/ui/MediaImage";
 import { ImageUpload } from "../../../shared/ui/ImageUpload";
 import { mediaRequest } from "../../../shared/api/media";
-import { AdminDeleteButton } from "./AdminResourceActions";
+import { AdminEntityActions } from "./AdminResourceActions";
 
 import { useEffect, useState, type FormEvent } from "react";
 
@@ -970,24 +970,11 @@ export const AdminStaffPage = () => {
                     </Typography>
                   </Box>
 
-                  <Box>
-                  <Button
-                    onClick={() => openEditDialog(employee)}
-                    sx={{
-                      color: "#176BFF",
-                      fontSize: 14,
-                      fontWeight: 600,
-                      textTransform: "none",
-                    }}
-                  >
-                    Настроить
-                  </Button>
-                  <AdminDeleteButton
-                    resource="staff"
-                    id={employee.id}
-                    name={employee.display_name}
-                    onDeleted={() => setStaff(prev => prev.filter(item => item.id !== employee.id))}
-                  />
+                  <Box sx={{display:'flex',alignItems:'center'}}>
+                    <AdminEntityActions resource="staff" id={employee.id} name={employee.display_name}
+                      onEdit={() => openEditDialog(employee)}
+                      onDeleted={() => setStaff(prev => prev.filter(item => item.id !== employee.id))}
+                    />
                   </Box>
                 </Box>
               ))

@@ -25,7 +25,11 @@ async function login(page: Page, role: string) {
   await page.locator("[name=password]").fill(credentials.password);
   await page.locator("[type=submit]").click();
   await page.waitForURL(
-    role === "admin" ? "**/admin" : role === "staff" ? "**/staff" : "**/",
+    role === "admin"
+      ? "**/admin"
+      : role === "staff"
+        ? "**/staff/schedule"
+        : "**/",
   );
 }
 const assertLoaded = async (page: Page, alt: string) => {
@@ -102,7 +106,8 @@ test("media: create trainers and arbitrary service, preview, replace, delete and
     .getByText(trainerNames[2], { exact: true })
     .locator("..")
     .locator("..");
-  await row.getByRole("button", { name: "Настроить", exact: true }).click();
+  await row.getByRole("button", { name: /^Действия:/ }).click();
+  await page.getByRole("menuitem", { name: "Настроить", exact: true }).click();
   let dialog = page.getByRole("dialog");
   for (let repeat = 0; repeat < 2; repeat++) {
     await dialog.locator("input[type=file]").setInputFiles(uploadFile());
@@ -150,8 +155,9 @@ test("media: create trainers and arbitrary service, preview, replace, delete and
     .getByText(serviceName, { exact: true })
     .locator("..")
     .locator("..");
-  await serviceRow
-    .getByRole("button", { name: "Изображение", exact: true })
+  await serviceRow.getByRole("button", { name: /^Действия:/ }).click();
+  await page
+    .getByRole("menuitem", { name: "Изменить изображение", exact: true })
     .click();
   dialog = page.getByRole("dialog");
   await dialog.locator("input[type=file]").setInputFiles(uploadFile());
@@ -286,7 +292,9 @@ for (const role of ["admin", "staff", "client"]) {
           exact: true,
         })
         .click();
-      await page.waitForURL(role === "admin" ? "**/admin" : "**/staff");
+      await page.waitForURL(
+        role === "admin" ? "**/admin" : "**/staff/schedule",
+      );
       await page.reload();
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     } else {
