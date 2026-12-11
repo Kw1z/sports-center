@@ -8,6 +8,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
 from database import engine
+from media import UPLOAD_DIR
 from routers import staff_portal
 from routers import (
     admin_bookings,
@@ -37,6 +38,7 @@ async def lifespan(_app):
         try:
             conn.execute(text("SELECT token_version FROM public.users LIMIT 0"))
             conn.execute(text("SELECT key_hash FROM public.login_attempts LIMIT 0"))
+            conn.execute(text("SELECT image_url FROM public.services LIMIT 0"))
         except SQLAlchemyError as exc:
             raise RuntimeError("Схема БД не обновлена. Выполните provision_db.py перед запуском backend") from exc
     yield
@@ -116,6 +118,8 @@ def database_health():
 
 
 app.include_router(auth.router)
+app.mount('/uploads/staff', StaticFiles(directory=str(UPLOAD_DIR / 'staff')), name='staff-uploads')
+app.mount('/uploads/services', StaticFiles(directory=str(UPLOAD_DIR / 'services')), name='service-uploads')
 app.include_router(catalog.router)
 app.include_router(schedule.router)
 app.include_router(bookings.router)

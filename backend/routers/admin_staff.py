@@ -1,3 +1,4 @@
+from media import remove_unused
 from validation import IntId, BigId
 from uuid import uuid4
 from datetime import datetime, timezone
@@ -366,6 +367,7 @@ def delete_admin_staff(
         )
 
     # 5. Удаляем сотрудника
+    old_image_url = employee.photo_url
     db.delete(employee)
 
     try:
@@ -383,4 +385,5 @@ def delete_admin_staff(
             detail="Не удалось удалить сотрудника"
         )
 
+    remove_unused(db, old_image_url)
     return None
