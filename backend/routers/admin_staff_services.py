@@ -1,3 +1,4 @@
+from validation import IntId, BigId
 from fastapi import APIRouter, HTTPException, Depends
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError, IntegrityError
@@ -16,7 +17,7 @@ router = APIRouter()
     status_code=201
 )
 def assign_admin_staff_service(
-    staff_id: int,
+    staff_id: IntId,
     data: StaffServiceAssign,
     admin: User = Depends(get_current_admin),
     db: Session = Depends(get_db)
@@ -99,7 +100,7 @@ def assign_admin_staff_service(
     response_model=list[ServiceResponse]
 )
 def get_admin_staff_services(
-    staff_id: int,
+    staff_id: IntId,
     admin: User = Depends(get_current_admin),
     db: Session = Depends(get_db)
 ):
@@ -132,8 +133,8 @@ def get_admin_staff_services(
     status_code=204
 )
 def delete_admin_staff_service(
-    staff_id: int,
-    service_id: int,
+    staff_id: IntId,
+    service_id: IntId,
     admin: User = Depends(get_current_admin),
     db: Session = Depends(get_db)
 ):

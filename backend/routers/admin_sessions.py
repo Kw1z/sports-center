@@ -1,3 +1,4 @@
+from validation import IntId, BigId
 from datetime import datetime, timezone
 from fastapi import APIRouter, HTTPException, Depends
 from sqlalchemy import select
@@ -209,7 +210,7 @@ def get_admin_sessions(
     status_code=204
 )
 def delete_admin_session(
-    session_id: int,
+    session_id: BigId,
     admin: User = Depends(get_current_admin),
     db: Session = Depends(get_db)
 ):

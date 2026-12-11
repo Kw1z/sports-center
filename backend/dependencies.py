@@ -42,8 +42,9 @@ def get_current_user(
 
         if (
             not isinstance(user_id, str)
+            or len(user_id) > 19
             or not user_id.isdecimal()
-            or int(user_id) <= 0
+            or not 0 < int(user_id) <= 2**63 - 1
         ):
             raise auth_error
 
@@ -52,7 +53,9 @@ def get_current_user(
 
     user = db.get(User, int(user_id))
 
-    if user is None or not user.is_active:
+    if (user is None or not user.is_active
+        or type(payload.get("ver")) is not int
+        or payload["ver"] != user.token_version):
         raise auth_error
 
     return user

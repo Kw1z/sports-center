@@ -1,3 +1,7 @@
+from io import BytesIO
+import warnings
+from PIL import Image, UnidentifiedImageError
+from validation import IntId, BigId
 from uuid import uuid4
 from pathlib import Path
 from fastapi import APIRouter, HTTPException, Depends, UploadFile, File
@@ -55,30 +59,23 @@ async def validate_staff_photo(
             detail="Файл пустой",
         )
 
-    # Проверяем сигнатуру файла, а не только его название
-    is_jpeg = content.startswith(b"\xff\xd8\xff")
-    is_png = content.startswith(b"\x89PNG\r\n\x1a\n")
-    is_webp = (
-        len(content) >= 12
-        and content[:4] == b"RIFF"
-        and content[8:12] == b"WEBP"
-    )
-
-    valid_image = (
-        (photo.content_type == "image/jpeg" and is_jpeg)
-        or (photo.content_type == "image/png" and is_png)
-        or (photo.content_type == "image/webp" and is_webp)
-    )
-
-    if not valid_image:
-        raise HTTPException(
-            status_code=422,
-            detail="Содержимое файла не соответствует формату",
-        )
-
-    extension = allowed_types[photo.content_type]
-
-    return content, extension
+    expected = {"image/jpeg": "JPEG", "image/png": "PNG", "image/webp": "WEBP"}
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", Image.DecompressionBombWarning)
+            with Image.open(BytesIO(content)) as image:
+                if image.format != expected[photo.content_type]:
+                    raise ValueError("Неверный формат")
+                if image.width > 6000 or image.height > 6000 or image.width * image.height > 16_000_000:
+                    raise ValueError("Слишком большое разрешение")
+                image.verify()
+            with Image.open(BytesIO(content)) as image:
+                image.load()
+                output = BytesIO()
+                image.convert("RGB").save(output, format="WEBP", quality=90)
+        return output.getvalue(), ".webp"
+    except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombError, Image.DecompressionBombWarning) as exc:
+        raise HTTPException(422, "Некорректное изображение или слишком большое разрешение") from exc
 
 
 # Загрузка фотографии сотрудника администратором
@@ -87,7 +84,7 @@ async def validate_staff_photo(
     response_model=StaffResponse,
 )
 async def upload_admin_staff_photo(
-    staff_id: int,
+    staff_id: IntId,
     photo: UploadFile = File(...),
     admin: User = Depends(get_current_admin),
     db: Session = Depends(get_db),

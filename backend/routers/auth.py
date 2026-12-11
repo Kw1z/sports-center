@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from fastapi import APIRouter, HTTPException, Depends
+from fastapi import APIRouter, HTTPException, Depends, Request
 from sqlalchemy import select, func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -15,6 +15,7 @@ from schemas import (
 )
 from security import hash_password, verify_password, create_access_token
 from dependencies import get_db, get_current_user
+from login_limits import check_login_limit, clear_account_limit
 
 
 router = APIRouter()
@@ -64,9 +65,7 @@ def register_user(
         password_hash=hash_password(data.password),
         phone=data.phone,
         is_active=True,
-        created_at=datetime.now(timezone.utc).replace(
-            tzinfo=None
-        ),
+        created_at=datetime.now(timezone.utc),
     )
 
     db.add(new_user)
@@ -91,10 +90,14 @@ def register_user(
 )
 def login_user(
     data: UserLogin,
+    request: Request,
     db: Session = Depends(get_db)
 ):
     # Приводим email к единому виду
     email = str(data.email).strip().lower()
+
+    address = request.client.host if request.client else "unknown"
+    check_login_limit(email, address)
 
     # Находим пользователя по email
     user = db.scalar(
@@ -128,7 +131,8 @@ def login_user(
         )
 
 
-    access_token = create_access_token(user.id)
+    clear_account_limit(email, address)
+    access_token = create_access_token(user.id, user.token_version)
 
     return {
         "access_token": access_token,
@@ -167,6 +171,9 @@ def change_my_password(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
+    # Lock and refresh: concurrent password changes cannot reuse a stale hash/version.
+    current_user = db.scalar(select(User).where(User.id == current_user.id)
+                             .with_for_update().execution_options(populate_existing=True))
     # Проверяем текущий пароль
     if not verify_password(
         data.current_password,
@@ -189,9 +196,12 @@ def change_my_password(
         data.new_password
     )
 
+    current_user.token_version += 1
     db.commit()
 
     return {
+        "access_token": create_access_token(current_user.id, current_user.token_version),
+        "token_type": "bearer",
         "message": "Пароль успешно изменён"
     }
 

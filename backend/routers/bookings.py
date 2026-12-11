@@ -1,3 +1,4 @@
+from validation import IntId, BigId
 from datetime import datetime, timezone
 from fastapi import APIRouter, HTTPException, Depends
 from sqlalchemy import select, func
@@ -192,7 +193,7 @@ def get_my_bookings(
     response_model=BookingResponse
 )
 def cancel_booking(
-    booking_id: int,
+    booking_id: BigId,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):

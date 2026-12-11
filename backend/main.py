@@ -1,3 +1,4 @@
+from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
@@ -26,7 +27,22 @@ from routers import (
 )
 
 
+@asynccontextmanager
+async def lifespan(_app):
+    with engine.connect() as conn:
+        privileged = conn.execute(text("SELECT rolsuper, rolcreatedb, rolcreaterole FROM pg_roles WHERE rolname=current_user")).one()
+        if any(privileged):
+            raise RuntimeError("Backend требует ограниченную роль БД. Выполните provision_db.py и укажите DB_USER=bluepulse_app")
+        try:
+            conn.execute(text("SELECT token_version FROM public.users LIMIT 0"))
+            conn.execute(text("SELECT key_hash FROM public.login_attempts LIMIT 0"))
+        except SQLAlchemyError as exc:
+            raise RuntimeError("Схема БД не обновлена. Выполните provision_db.py перед запуском backend") from exc
+    yield
+
+
 app = FastAPI(
+    lifespan=lifespan,
     title="BluePulse API",
     description="Backend спортивного центра BluePulse",
     version="0.2.0",

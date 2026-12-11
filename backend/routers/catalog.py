@@ -1,3 +1,4 @@
+from validation import IntId, BigId
 from fastapi import APIRouter, HTTPException, Depends
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -28,7 +29,7 @@ def get_services(db: Session = Depends(get_db)):
     response_model=ServiceResponse
 )
 def get_service(
-    service_id: int,
+    service_id: IntId,
     db: Session = Depends(get_db)
 ):
     service = db.get(Service, service_id)

@@ -1,3 +1,4 @@
+from validation import IntId, BigId
 from fastapi import APIRouter, HTTPException, Depends
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
@@ -33,7 +34,7 @@ def get_admin_users(
     response_model=AdminUserResponse
 )
 def update_admin_user_status(
-    user_id: int,
+    user_id: BigId,
     data: AdminUserStatusUpdate,
     admin: User = Depends(get_current_admin),
     db: Session = Depends(get_db)

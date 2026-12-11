@@ -1,3 +1,4 @@
+from validation import IntId, BigId
 from datetime import datetime, timezone
 from fastapi import APIRouter, HTTPException, Depends
 from sqlalchemy import select
@@ -37,7 +38,7 @@ def get_admin_bookings(
     response_model=BookingResponse
 )
 def cancel_admin_booking(
-    booking_id: int,
+    booking_id: BigId,
     admin: User = Depends(get_current_admin),
     db: Session = Depends(get_db)
 ):
@@ -118,7 +119,7 @@ def cancel_admin_booking(
     response_model=BookingResponse
 )
 def get_admin_booking(
-    booking_id: int,
+    booking_id: BigId,
     admin: User = Depends(get_current_admin),
     db: Session = Depends(get_db)
 ):
