@@ -1,6 +1,6 @@
 import { lazy, Suspense } from "react";
 import { CircularProgress, Box } from "@mui/material";
-import { BrowserRouter, Route, Routes, Navigate } from "react-router-dom";
+import { BrowserRouter, Route, Routes, Navigate, useLocation } from "react-router-dom";
 
 const HomePage = lazy(() => import("./pages/home/ui/HomePage").then(module => ({ default: module.HomePage })));
 const AboutPage = lazy(() => import("./pages/about/ui/AboutPage").then(module => ({ default: module.AboutPage })));
@@ -20,9 +20,17 @@ const AdminStaffPage = lazy(() => import("./pages/admin/ui/AdminStaffPage").then
 const AdminRoomsPage = lazy(() => import("./pages/admin/ui/AdminRoomsPage").then(module => ({ default: module.AdminRoomsPage })));
 const AdminBookingsPage = lazy(() => import("./pages/admin/ui/AdminBookingsPage").then(module => ({ default: module.AdminBookingsPage })));
 const AdminUsersPage = lazy(() => import("./pages/admin/ui/AdminUsersPage").then(module => ({ default: module.AdminUsersPage })));
-const StaffSchedulePage = lazy(() => import("./pages/staff-schedule/ui/StaffSchedulePage").then(module => ({ default: module.StaffSchedulePage })));
+const StaffLayout = lazy(() => import('./pages/staff/ui/StaffPortal').then(m => ({ default: m.StaffLayout })));
+const StaffSchedule = lazy(() => import('./pages/staff/ui/StaffPortal').then(m => ({ default: m.StaffSchedule })));
+const StaffProfilePage = lazy(() => import('./pages/staff/ui/StaffPortal').then(m => ({ default: m.StaffProfilePage })));
+const StaffSettings = lazy(() => import('./pages/staff/ui/StaffPortal').then(m => ({ default: m.StaffSettings })));
 
 const TermsPage = lazy(() => import("./pages/terms/ui/TermsPage").then(module => ({ default: module.TermsPage })));
+
+function StaffScheduleRedirect() {
+  const location = useLocation();
+  return <Navigate to={`/staff/schedule${location.search}`} replace />;
+}
 
 function App() {
   return (
@@ -53,11 +61,20 @@ function App() {
           path="/my-schedule"
           element={
             <ProtectedRoute role="staff">
-              <StaffSchedulePage />
+              <Navigate to="/staff/schedule" replace />
             </ProtectedRoute>
           }
         />
 
+        <Route path="/staff" element={<ProtectedRoute role="staff"><StaffLayout /></ProtectedRoute>}>
+          <Route index element={<Navigate to="/staff/schedule" replace />} />
+          <Route path="schedule" element={<StaffSchedule />} />
+          <Route path="lessons" element={<StaffScheduleRedirect />} />
+          <Route path="clients" element={<Navigate to="/staff/schedule" replace />} />
+          <Route path="statistics" element={<Navigate to="/staff/schedule" replace />} />
+          <Route path="profile" element={<StaffProfilePage />} />
+          <Route path="settings" element={<StaffSettings />} />
+        </Route>
         {/* Авторизация и регистрация */}
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<RegisterPage />} />

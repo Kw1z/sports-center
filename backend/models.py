@@ -124,6 +124,7 @@ class Staff(Base):
 # 4. Услуги и цены
 class Service(Base):
     __tablename__ = "services"
+    image_url: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     id: Mapped[int] = mapped_column(
         Integer, primary_key=True

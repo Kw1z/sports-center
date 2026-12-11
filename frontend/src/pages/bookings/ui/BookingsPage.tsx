@@ -1,3 +1,4 @@
+import { MediaImage } from "../../../shared/ui/MediaImage";
 import { useNow } from "../../../shared/lib/useNow";
 
 import { useContext, useEffect, useState } from "react";
@@ -928,6 +929,7 @@ export const BookingsPage = () => {
                                 fontWeight: 700,
                               }}
                             >
+                              <MediaImage src={session?.service_image_url} alt="Изображение занятия" sx={{width:80,height:52,objectFit:"cover",borderRadius:2,mr:1}} />
                               {session?.service_name ??
                                 `Занятие №${booking.session_id}`}
                             </Typography>
@@ -1019,6 +1021,7 @@ export const BookingsPage = () => {
                                 sx={{ color: "#176BFF" }}
                               />
                               <Typography sx={{ color: "#6B819E" }}>
+                                <MediaImage src={session?.staff_photo_url} alt="Фото тренера занятия" sx={{width:32,height:32,objectFit:"cover",borderRadius:"50%",mr:1}} />
                                 {session?.staff_name ??
                                   "Тренер не указан"}
                               </Typography>

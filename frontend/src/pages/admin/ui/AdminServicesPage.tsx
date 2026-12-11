@@ -1,3 +1,6 @@
+import { ImageUpload } from "../../../shared/ui/ImageUpload";
+import { mediaRequest } from "../../../shared/api/media";
+import { AdminServiceActions } from "./AdminResourceActions";
 import { useEffect, useState, type FormEvent } from "react";
 import {
   Box,
@@ -101,6 +104,7 @@ export const AdminServicesPage = () => {
   const [createError, setCreateError] = useState("");
   const [createFieldErrors, setCreateFieldErrors] =
     useState<ServiceFieldErrors>({});
+  const [createImage, setCreateImage] = useState<File | null>(null);
   const [isCreating, setIsCreating] = useState(false);
 
   // Загружаем каталог услуг
@@ -247,7 +251,8 @@ export const AdminServicesPage = () => {
     setIsCreating(true);
 
     try {
-      const created = await adminApi.createService(payload);
+      const created = createImage ? await mediaRequest<AdminService>("/admin/media/services", "POST", createImage, payload) : await adminApi.createService(payload);
+      setCreateImage(null);
 
       setServices((prev) => [...prev, created]);
       setIsCreateOpen(false);
@@ -406,6 +411,7 @@ export const AdminServicesPage = () => {
             bgcolor: "#FFFFFF",
             borderRadius: "16px",
             p: "12px",
+            overflowX: "auto",
             mt: { xs: 4, lg: "63px" },
           }}
         >
@@ -418,10 +424,8 @@ export const AdminServicesPage = () => {
               px: "14px",
               display: "grid",
               alignItems: "center",
-              gridTemplateColumns: {
-                xs: "minmax(0, 2fr) minmax(0, 1fr)",
-                lg: "minmax(0, 300fr) minmax(0, 200fr) minmax(0, 190fr) minmax(0, 190fr) minmax(0, 150fr)",
-              },
+              gridTemplateColumns: "minmax(0, 300fr) minmax(0, 200fr) minmax(0, 190fr) minmax(0, 190fr) minmax(0, 150fr)",
+              minWidth: 720,
               gap: 1,
             }}
           >
@@ -450,10 +454,8 @@ export const AdminServicesPage = () => {
                   px: "14px",
                   display: "grid",
                   alignItems: "center",
-                  gridTemplateColumns: {
-                    xs: "minmax(0, 2fr) minmax(0, 1fr)",
-                    lg: "minmax(0, 300fr) minmax(0, 200fr) minmax(0, 190fr) minmax(0, 190fr) minmax(0, 150fr)",
-                  },
+                  gridTemplateColumns: "minmax(0, 300fr) minmax(0, 200fr) minmax(0, 190fr) minmax(0, 190fr) minmax(0, 150fr)",
+                  minWidth: 720,
                   gap: 1,
                   minHeight: 57,
                   py: "12px",
@@ -501,19 +503,12 @@ export const AdminServicesPage = () => {
                   {formatPrice(Number(service.price), service.currency_code)}
                 </Typography>
                 <Box>
-                  <Button
-                    onClick={() => openPriceDialog(service)}
-                    sx={{
-                      color: "#176BFF",
-                      fontSize: 15,
-                      fontWeight: 600,
-                      textTransform: "none",
-                      px: 0,
-                      minWidth: 0,
-                    }}
-                  >
-                    Изменить
-                  </Button>
+                  <AdminServiceActions
+                    service={service}
+                    onEditPrice={() => openPriceDialog(service)}
+                    onUpdated={updated => setServices(prev => prev.map(item => item.id === updated.id ? updated : item))}
+                    onDeleted={() => setServices(prev => prev.filter(item => item.id !== service.id))}
+                  />
                 </Box>
               </Box>
             ))
@@ -628,7 +623,7 @@ export const AdminServicesPage = () => {
       {/* Диалог создания услуги */}
       <Dialog
         open={isCreateOpen}
-        onClose={() => setIsCreateOpen(false)}
+        onClose={() => { setIsCreateOpen(false); setCreateImage(null); }}
         slotProps={{ paper: { sx: { borderRadius: "16px", px: 1 } } }}
       >
         <DialogTitle sx={{ color: "#102B52", fontWeight: 700, fontSize: 20 }}>
@@ -637,6 +632,7 @@ export const AdminServicesPage = () => {
 
         <DialogContent>
           <Box component="form" onSubmit={handleCreateService} noValidate>
+            <ImageUpload label="Изображение новой услуги" onFile={setCreateImage} disabled={isCreating} />
             <Box
               sx={{
                 display: "grid",
@@ -770,7 +766,7 @@ export const AdminServicesPage = () => {
 
             <Box sx={{ display: "flex", gap: 2, mt: "28px", mb: 2 }}>
               <Button
-                onClick={() => setIsCreateOpen(false)}
+                onClick={() => { setIsCreateOpen(false); setCreateImage(null); }}
                 sx={{
                   bgcolor: "#EAF3FF",
                   color: "#176BFF",

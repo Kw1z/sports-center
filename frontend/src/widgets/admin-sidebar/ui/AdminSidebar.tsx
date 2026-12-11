@@ -207,7 +207,7 @@ export const AdminSidebar = () => {
         </List>
 
         <List>
-          <ListItemButton onClick={() => handleNavigate("/")}><ListItemText primary="На сайт" /></ListItemButton>
+          <ListItemButton onClick={() => handleNavigate("/")}><ListItemText primary="Перейти на сайт" /></ListItemButton>
           <ListItemButton onClick={() => { auth?.signOut(); handleNavigate("/login"); }}><ListItemText primary="Выйти" /></ListItemButton>
         </List>
         <Box sx={{ flexGrow: 1 }} />

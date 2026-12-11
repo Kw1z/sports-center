@@ -1,5 +1,7 @@
 
 export type TrainingSession = {
+  service_image_url?: string | null;
+  staff_photo_url?: string | null;
   id: number;
   service_id: number;
   service_name: string;
@@ -67,25 +69,4 @@ export const sessionsApi = {
     return response.json();
   },
 
-  // Собственное расписание сотрудника (роль staff)
-  getMyStaff: async (
-    token: string,
-    period?: SessionPeriod
-  ): Promise<TrainingSession[]> => {
-    const response = await fetch(
-      `/api/staff/me/sessions${buildPeriodQuery(period)}`,
-      {
-        cache: "no-store",
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      }
-    );
-
-    if (!response.ok) {
-      throw new Error("Не удалось загрузить моё расписание");
-    }
-
-    return response.json();
-  },
 };

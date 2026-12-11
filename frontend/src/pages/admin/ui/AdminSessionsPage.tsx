@@ -1,3 +1,4 @@
+import { ActionMenu } from "../../../shared/ui/ActionMenu";
 import { useNow } from "../../../shared/lib/useNow";
 import { useEffect, useState } from "react";
 import {
@@ -518,45 +519,11 @@ export const AdminSessionsPage = () => {
                 <Typography sx={{ color: "#6B819E", fontSize: 15 }}>
                   {bookedBySession.get(session.id) ?? 0} / {session.capacity}
                 </Typography>
-                <Box sx={{ display: "flex", gap: 1.5, flexWrap: "wrap" }}>
-                  <Button
-                    onClick={() => openEditDialog(session)}
-                    disabled={isStarted(session) || isLocked(session)}
-                    title={
-                      isStarted(session)
-                        ? "Начавшиеся сеансы изменить нельзя"
-                        : undefined
-                    }
-                    sx={{
-                      color: "#176BFF",
-                      fontSize: 15,
-                      fontWeight: 600,
-                      textTransform: "none",
-                      px: 0,
-                      minWidth: 0,
-                    }}
-                  >
-                    Изменить
-                  </Button>
-
-                  {!isLocked(session) && (
-                    <Button
-                      onClick={() => {
-                        setCancelError("");
-                        setCancelTarget(session);
-                      }}
-                      sx={{
-                        color: "#B04A4A",
-                        fontSize: 15,
-                        fontWeight: 600,
-                        textTransform: "none",
-                        px: 0,
-                        minWidth: 0,
-                      }}
-                    >
-                      Отменить
-                    </Button>
-                  )}
+                <Box sx={{display:'flex',alignItems:'center'}}>
+                  <ActionMenu label={`${session.service_name}, ${formatDateTime(session.starts_at)}`} items={[
+                    {label:'Изменить',icon:'edit',onSelect:()=>openEditDialog(session),disabled:isStarted(session)||isLocked(session)},
+                    ...(!isLocked(session)?[{label:'Отменить',icon:'cancel' as const,onSelect:()=>{setCancelError('');setCancelTarget(session);},danger:true}]:[]),
+                  ]} />
                 </Box>
               </Box>
             ))

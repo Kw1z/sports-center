@@ -4,6 +4,8 @@ const API_URL = import.meta.env.VITE_API_URL || "/api";
 // Краткие данные занятия внутри бронирования:
 // приходят даже для прошедших и отменённых сеансов
 export type BookedSessionSummary = {
+  service_image_url?: string | null;
+  staff_photo_url?: string | null;
   service_name: string;
   room_name: string;
   staff_name: string | null;

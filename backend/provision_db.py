@@ -4,7 +4,7 @@ Reads secrets locally; never prints passwords or connection URLs.
 """
 import os
 from pathlib import Path
-from dotenv import dotenv_values
+from dotenv import dotenv_values, load_dotenv
 from psycopg import sql
 from sqlalchemy import create_engine
 from sqlalchemy.engine import URL
@@ -13,6 +13,9 @@ from migrate import migrate
 
 def provision():
     root = Path(__file__).resolve().parents[1]
+    # CLI usage must read the same local app settings as the backend. Explicit
+    # environment overrides (including isolated test DBs) still take precedence.
+    load_dotenv(root / "backend" / ".env")
     docker = dotenv_values(root / ".env")
     app_user = os.getenv("APP_DB_USER", "bluepulse_app")
     owner = os.getenv("DB_MIGRATION_USER", docker.get("POSTGRES_USER"))
