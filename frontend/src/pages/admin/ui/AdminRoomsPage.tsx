@@ -1,4 +1,4 @@
-import { AdminDeleteButton } from "./AdminResourceActions";
+import { AdminEntityActions } from "./AdminResourceActions";
 import { useEffect, useState, type FormEvent } from "react";
 import {
   Box,
@@ -319,6 +319,7 @@ export const AdminRoomsPage = () => {
             bgcolor: "#FFFFFF",
             borderRadius: "16px",
             p: "12px",
+            overflowX: "auto",
             mt: { xs: 4, lg: "63px" },
           }}
         >
@@ -330,10 +331,8 @@ export const AdminRoomsPage = () => {
               px: "14px",
               display: "grid",
               alignItems: "center",
-              gridTemplateColumns: {
-                xs: "minmax(0, 2fr) minmax(0, 1fr)",
-                lg: "minmax(0, 280fr) minmax(0, 220fr) minmax(0, 200fr) minmax(0, 180fr) minmax(0, 150fr)",
-              },
+              gridTemplateColumns: "minmax(0, 280fr) minmax(0, 220fr) minmax(0, 200fr) minmax(0, 180fr) minmax(0, 150fr)",
+              minWidth: 720,
               gap: 1,
             }}
           >
@@ -361,10 +360,8 @@ export const AdminRoomsPage = () => {
                   px: "14px",
                   display: "grid",
                   alignItems: "center",
-                  gridTemplateColumns: {
-                    xs: "minmax(0, 2fr) minmax(0, 1fr)",
-                    lg: "minmax(0, 280fr) minmax(0, 220fr) minmax(0, 200fr) minmax(0, 180fr) minmax(0, 150fr)",
-                  },
+                  gridTemplateColumns: "minmax(0, 280fr) minmax(0, 220fr) minmax(0, 200fr) minmax(0, 180fr) minmax(0, 150fr)",
+                  minWidth: 720,
                   gap: 1,
                   minHeight: 57,
                   py: "12px",
@@ -397,23 +394,9 @@ export const AdminRoomsPage = () => {
                   {room.is_active ? "Доступен" : "Недоступен"}
                 </Typography>
                 <Box>
-                  <Button
-                    onClick={() => openEditDialog(room)}
-                    sx={{
-                      color: "#176BFF",
-                      fontSize: 15,
-                      fontWeight: 600,
-                      textTransform: "none",
-                      px: 0,
-                      minWidth: 0,
-                    }}
-                  >
-                    Изменить
-                  </Button>
-                  <AdminDeleteButton
-                    resource="rooms"
-                    id={room.id}
-                    name={room.name}
+                  <AdminEntityActions
+                    resource="rooms" id={room.id} name={room.name}
+                    onEdit={() => openEditDialog(room)}
                     onDeleted={() => setRooms(prev => prev.filter(item => item.id !== room.id))}
                   />
                 </Box>

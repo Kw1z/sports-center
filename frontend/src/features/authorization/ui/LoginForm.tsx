@@ -57,7 +57,7 @@ export const LoginForm = () => {
       // Администратора отправляем в панель управления,
       // остальных — назад на запрошенную страницу или на главную.
       navigate(
-        user.role === "admin" ? "/admin" : user.role === "staff" ? "/staff" : from ?? "/",
+        user.role === "admin" ? "/admin" : user.role === "staff" ? "/staff/schedule" : from ?? "/",
         { replace: true }
       );
     } catch (err) {

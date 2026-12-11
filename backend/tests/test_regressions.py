@@ -49,6 +49,30 @@ class AuditRegressionTests(unittest.TestCase):
     def call(self, method, path, body=None, admin=False, token=None):
         return self.http.request(method, path, json=body, headers={"Authorization":"Bearer "+(token or (self.admin_token if admin else self.client_token))})
 
+    def test_booking_last_place_and_duplicates(self):
+        from concurrent.futures import ThreadPoolExecutor
+        suffix = secrets.token_hex(5)
+        service = self.call('POST','/api/admin/services',{'code':'race_'+suffix,'name':'Race regression','booking_type':'group','duration_minutes':60,'requires_staff':False,'price':100,'currency_code':'RUB'},admin=True).json()
+        room = self.call('POST','/api/admin/rooms',{'name':'Race room '+suffix,'max_capacity':2},admin=True).json()
+        start = datetime.now(timezone.utc) + timedelta(days=45)
+        response = self.call('POST','/api/admin/sessions',{'service_id':service['id'],'room_id':room['id'],'capacity':2,'status':'open','starts_at':start.isoformat(),'ends_at':(start+timedelta(hours=1)).isoformat()},admin=True)
+        self.assertEqual(response.status_code,201)
+        lesson = response.json()
+        tokens = [self.client_token]
+        for index in range(2):
+            credentials = {'full_name':'Race client','email':f'race.{suffix}.{index}@example.com','password':secrets.token_urlsafe(24)}
+            self.assertEqual(self.http.post('/api/auth/register',json=credentials).status_code,201)
+            tokens.append(self.http.post('/api/auth/login',json=credentials).json()['access_token'])
+        self.assertEqual(self.call('POST','/api/bookings',{'session_id':lesson['id']},token=tokens[2]).status_code,201)
+        with ThreadPoolExecutor(2) as pool:
+            responses = list(pool.map(lambda token:self.call('POST','/api/bookings',{'session_id':lesson['id']},token=token),tokens[:2]))
+        self.assertEqual(sorted(r.status_code for r in responses),[201,409])
+        winner = next(token for token,response in zip(tokens,responses) if response.status_code==201)
+        self.assertEqual(self.call('POST','/api/bookings',{'session_id':lesson['id']},token=winner).status_code,409)
+        saved = self.call('GET',f"/api/sessions/{lesson['id']}")
+        self.assertEqual(saved.status_code,200)
+        self.assertEqual(saved.json()['booked_count'],2)
+
     def test_password_change_revokes_old_token(self):
         old = self.client_token
         r = self.call("PATCH", "/api/auth/password", {"current_password":self.password,"new_password":self.password+"x"})

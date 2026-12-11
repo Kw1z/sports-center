@@ -30,6 +30,8 @@ Thumbs.db
 
 # Р—Р°РіСЂСѓР¶РµРЅРЅС‹Рµ С„РѕС‚РѕРіСЂР°С„РёРё С‚СЂРµРЅРµСЂРѕРІ
 backend/static/staff/
+backend/static/uploads/
+backend/uploads/
 
 
 # Local test evidence

@@ -1,3 +1,4 @@
+import { MediaImage } from "../../../shared/ui/MediaImage";
 import { currentWeekStart } from "../../../shared/lib/week";
 import { useNow } from "../../../shared/lib/useNow";
 
@@ -1182,6 +1183,7 @@ export const SchedulePage = () => {
                           </Box>
 
                           <Box sx={{ minWidth: 0 }}>
+                            <MediaImage src={session.service_image_url} alt={`Услуга: ${session.service_name}`} sx={{width:96,height:64,objectFit:"cover",borderRadius:2,mb:1}} />
                             <Typography
                               component="h3"
                               sx={{
@@ -1259,6 +1261,7 @@ export const SchedulePage = () => {
                                 color: "#6B819E",
                               }}
                             >
+                              <MediaImage src={session.staff_photo_url} alt={`Тренер: ${session.staff_name || "не назначен"}`} sx={{width:32,height:32,objectFit:"cover",borderRadius:"50%",verticalAlign:"middle",mr:1}} />
                               {session.staff_name ||
                                 "Тренер не назначен"}
                             </Typography>

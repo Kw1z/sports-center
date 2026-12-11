@@ -76,6 +76,7 @@ class TokenResponse(BaseModel):
 
 class ServiceResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
+    image_url: str | None = None
 
     id: int
     code: str
@@ -90,6 +91,8 @@ class ServiceResponse(BaseModel):
 
 
 class SessionResponse(BaseModel):
+    service_image_url: str | None = None
+    staff_photo_url: str | None = None
     id: int
     service_id: int
     service_name: str
@@ -128,6 +131,8 @@ class BookingResponse(BaseModel):
 
 
 class BookedSessionSummary(BaseModel):
+    service_image_url: str | None = None
+    staff_photo_url: str | None = None
     service_name: str
     room_name: str
     staff_name: str | None

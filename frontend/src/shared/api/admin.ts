@@ -8,6 +8,7 @@ const API_URL = import.meta.env.VITE_API_URL || "/api";
 
 // Услуга
 export type AdminService = {
+  image_url?: string | null;
   id: number;
   code: string;
   name: string;
@@ -51,6 +52,8 @@ export type AdminStaff = {
 
 // Занятие
 export type AdminSession = {
+  service_image_url?: string | null;
+  staff_photo_url?: string | null;
   id: number;
   service_id: number;
   service_name: string;

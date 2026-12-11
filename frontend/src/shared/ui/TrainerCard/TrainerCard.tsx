@@ -1,3 +1,4 @@
+import { MediaImage } from "../MediaImage";
 import { useState } from "react";
 
 import { Box, Typography } from "@mui/material";
@@ -116,8 +117,7 @@ export const TrainerCard = ({
             }}
           >
             {image ? (
-              <Box
-                component="img"
+              <MediaImage
                 src={image}
                 alt={name}
                 sx={{

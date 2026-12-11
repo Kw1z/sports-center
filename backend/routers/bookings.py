@@ -164,8 +164,10 @@ def get_my_bookings(
         select(
             Booking,
             Service.name.label("service_name"),
+            Service.image_url.label("service_image_url"),
             Room.name.label("room_name"),
             Staff.display_name.label("staff_name"),
+            Staff.photo_url.label("staff_photo_url"),
             TrainingSession.starts_at,
             TrainingSession.ends_at,
             TrainingSession.status,

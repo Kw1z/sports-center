@@ -1,12 +1,9 @@
-
 import { useEffect, useState } from "react";
+import { MediaImage } from "../../../shared/ui/MediaImage";
 import { Box, CircularProgress, Typography } from "@mui/material";
 import LocationOnOutlinedIcon from "@mui/icons-material/LocationOnOutlined";
 
-import {
-  servicesApi,
-  type Service,
-} from "../../../shared/api/services";
+import { servicesApi, type Service } from "../../../shared/api/services";
 
 import {
   sessionsApi,
@@ -14,23 +11,19 @@ import {
 } from "../../../shared/api/sessions";
 
 // На frontend храним только выбор популярных направлений
-// и пути к изображениям.
-// Остальные данные поступают из backend.
+// Изображения и остальные данные поступают из backend.
 const popularCategories = [
   {
     key: "yoga",
     searchName: "йога",
-    image: "/images/yoga.jpg",
   },
   {
     key: "pilates",
     searchName: "пилатес",
-    image: "/images/pilates.jpg",
   },
   {
     key: "massage",
     searchName: "массаж",
-    image: "/images/massazh.jpg",
   },
 ];
 
@@ -50,16 +43,12 @@ const getNearestSession = (
     )
     .sort(
       (a, b) =>
-        new Date(a.starts_at).getTime() -
-        new Date(b.starts_at).getTime(),
+        new Date(a.starts_at).getTime() - new Date(b.starts_at).getTime(),
     )[0];
 };
 
 // Отображаем стоимость в нужной валюте
-const formatPrice = (
-  price: string | number,
-  currencyCode: string,
-): string => {
+const formatPrice = (price: string | number, currencyCode: string): string => {
   const amount = Number(price);
 
   if (!Number.isFinite(amount)) {
@@ -126,8 +115,7 @@ export const PopularServices = () => {
         const code = item.code.toLowerCase();
 
         return (
-          name.includes(category.searchName) ||
-          code.includes(category.key)
+          name.includes(category.searchName) || code.includes(category.key)
         );
       });
 
@@ -137,12 +125,11 @@ export const PopularServices = () => {
 
       return {
         ...service,
-        image: category.image,
+        image: service.image_url || "/images/media-placeholder.svg",
       };
     })
     .filter(
-      (service): service is Service & { image: string } =>
-        service !== null,
+      (service): service is Service & { image: string } => service !== null,
     );
 
   return (
@@ -190,11 +177,7 @@ export const PopularServices = () => {
       )}
 
       {/* Ошибка загрузки */}
-      {!loading && error && (
-        <Typography color="error">
-          {error}
-        </Typography>
-      )}
+      {!loading && error && <Typography color="error">{error}</Typography>}
 
       {/* Если услуг нет */}
       {!loading && !error && popularServices.length === 0 && (
@@ -217,10 +200,7 @@ export const PopularServices = () => {
           }}
         >
           {popularServices.map((service) => {
-            const nearestSession = getNearestSession(
-              sessions,
-              service.id,
-            );
+            const nearestSession = getNearestSession(sessions, service.id);
 
             return (
               <Box
@@ -232,18 +212,15 @@ export const PopularServices = () => {
                   border: "1px solid #DCE7F3",
                   display: "flex",
                   flexDirection: "column",
-                  transition:
-                    "transform 0.2s ease, box-shadow 0.2s ease",
+                  transition: "transform 0.2s ease, box-shadow 0.2s ease",
                   "&:hover": {
                     transform: "translateY(-4px)",
-                    boxShadow:
-                      "0 12px 25px rgba(10,36,86,0.10)",
+                    boxShadow: "0 12px 25px rgba(10,36,86,0.10)",
                   },
                 }}
               >
                 {/* Фотография */}
-                <Box
-                  component="img"
+                <MediaImage
                   src={service.image}
                   alt={service.name}
                   sx={{
@@ -285,8 +262,7 @@ export const PopularServices = () => {
                       mb: 2,
                     }}
                   >
-                    {service.description ||
-                      "Описание скоро появится"}
+                    {service.description || "Описание скоро появится"}
                   </Typography>
 
                   {/* Зал — по центру карточки */}
@@ -340,10 +316,7 @@ export const PopularServices = () => {
                     }}
                   >
                     {service.duration_minutes} мин ·{" "}
-                    {formatPrice(
-                      service.price,
-                      service.currency_code,
-                    )}
+                    {formatPrice(service.price, service.currency_code)}
                   </Typography>
                 </Box>
               </Box>
