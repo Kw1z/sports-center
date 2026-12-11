@@ -8,6 +8,11 @@ from database import engine
 MIGRATIONS = Path(__file__).resolve().parents[1] / "database" / "migrations"
 
 
+def migration_payload(path):
+    # Git may check out CRLF on Windows and LF on Linux; SQL identity is unchanged.
+    return path.read_text(encoding="utf-8-sig").replace("\r\n", "\n").encode("utf-8")
+
+
 def migrate(connection_engine=engine):
     applied = []
     with connection_engine.begin() as conn:
@@ -19,7 +24,7 @@ def migrate(connection_engine=engine):
             applied_at TIMESTAMPTZ NOT NULL DEFAULT now())"""))
         existing = dict(conn.execute(text("SELECT version, checksum FROM public.schema_migrations")).all())
         for path in sorted(MIGRATIONS.glob("*.sql")):
-            content = path.read_bytes()
+            content = migration_payload(path)
             checksum = hashlib.sha256(content).hexdigest()
             if path.name in existing:
                 if existing[path.name] != checksum:

@@ -5,12 +5,24 @@ import sys
 import unittest
 from pathlib import Path
 from datetime import datetime, timedelta, timezone
+from tempfile import TemporaryDirectory
 
 import httpx
 from dotenv import load_dotenv
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 load_dotenv(Path(__file__).resolve().parents[1] / ".env")
+
+
+class MigrationChecksumTests(unittest.TestCase):
+    def test_windows_and_linux_line_endings_have_the_same_checksum(self):
+        from migrate import migration_payload
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "migration.sql"
+            path.write_bytes(b"SELECT 1;\nSELECT 2;\n")
+            linux = migration_payload(path)
+            path.write_bytes(b"\xef\xbb\xbfSELECT 1;\r\nSELECT 2;\r\n")
+            self.assertEqual(migration_payload(path), linux)
 
 
 @unittest.skipUnless(os.getenv("BLUEPULSE_TEST_BASE"), "Требуется отдельное BLUEPULSE_TEST_BASE")
