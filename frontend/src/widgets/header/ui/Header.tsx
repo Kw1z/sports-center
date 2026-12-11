@@ -22,7 +22,7 @@ export const Header = () => {
   const navItems = [
     ...baseNavItems,
     isStaff
-      ? { label: "Моё расписание", path: "/my-schedule" }
+      ? { label: "Кабинет тренера", path: "/staff" }
       : { label: "Мои записи", path: "/bookings" },
   ];
 

@@ -1,3 +1,4 @@
+import { AdminDeleteButton } from "./AdminResourceActions";
 
 import { useEffect, useState, type FormEvent } from "react";
 
@@ -964,6 +965,7 @@ export const AdminStaffPage = () => {
                     </Typography>
                   </Box>
 
+                  <Box>
                   <Button
                     onClick={() => openEditDialog(employee)}
                     sx={{
@@ -975,6 +977,13 @@ export const AdminStaffPage = () => {
                   >
                     Настроить
                   </Button>
+                  <AdminDeleteButton
+                    resource="staff"
+                    id={employee.id}
+                    name={employee.display_name}
+                    onDeleted={() => setStaff(prev => prev.filter(item => item.id !== employee.id))}
+                  />
+                  </Box>
                 </Box>
               ))
             )}

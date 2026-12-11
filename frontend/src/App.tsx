@@ -20,7 +20,13 @@ const AdminStaffPage = lazy(() => import("./pages/admin/ui/AdminStaffPage").then
 const AdminRoomsPage = lazy(() => import("./pages/admin/ui/AdminRoomsPage").then(module => ({ default: module.AdminRoomsPage })));
 const AdminBookingsPage = lazy(() => import("./pages/admin/ui/AdminBookingsPage").then(module => ({ default: module.AdminBookingsPage })));
 const AdminUsersPage = lazy(() => import("./pages/admin/ui/AdminUsersPage").then(module => ({ default: module.AdminUsersPage })));
-const StaffSchedulePage = lazy(() => import("./pages/staff-schedule/ui/StaffSchedulePage").then(module => ({ default: module.StaffSchedulePage })));
+const StaffLayout = lazy(() => import('./pages/staff/ui/StaffPortal').then(m => ({ default: m.StaffLayout })));
+const StaffOverview = lazy(() => import('./pages/staff/ui/StaffPortal').then(m => ({ default: m.StaffOverview })));
+const StaffLessons = lazy(() => import('./pages/staff/ui/StaffPortal').then(m => ({ default: m.StaffLessons })));
+const StaffClients = lazy(() => import('./pages/staff/ui/StaffPortal').then(m => ({ default: m.StaffClients })));
+const StaffStatistics = lazy(() => import('./pages/staff/ui/StaffPortal').then(m => ({ default: m.StaffStatistics })));
+const StaffProfilePage = lazy(() => import('./pages/staff/ui/StaffPortal').then(m => ({ default: m.StaffProfilePage })));
+const StaffSettings = lazy(() => import('./pages/staff/ui/StaffPortal').then(m => ({ default: m.StaffSettings })));
 
 const TermsPage = lazy(() => import("./pages/terms/ui/TermsPage").then(module => ({ default: module.TermsPage })));
 
@@ -53,11 +59,20 @@ function App() {
           path="/my-schedule"
           element={
             <ProtectedRoute role="staff">
-              <StaffSchedulePage />
+              <Navigate to="/staff/schedule" replace />
             </ProtectedRoute>
           }
         />
 
+        <Route path="/staff" element={<ProtectedRoute role="staff"><StaffLayout /></ProtectedRoute>}>
+          <Route index element={<StaffOverview />} />
+          <Route path="schedule" element={<StaffLessons />} />
+          <Route path="lessons" element={<StaffLessons />} />
+          <Route path="clients" element={<StaffClients />} />
+          <Route path="statistics" element={<StaffStatistics />} />
+          <Route path="profile" element={<StaffProfilePage />} />
+          <Route path="settings" element={<StaffSettings />} />
+        </Route>
         {/* Авторизация и регистрация */}
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<RegisterPage />} />

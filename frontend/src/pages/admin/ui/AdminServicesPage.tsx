@@ -1,3 +1,4 @@
+import { AdminServiceActions } from "./AdminResourceActions";
 import { useEffect, useState, type FormEvent } from "react";
 import {
   Box,
@@ -514,6 +515,11 @@ export const AdminServicesPage = () => {
                   >
                     Изменить
                   </Button>
+                  <AdminServiceActions
+                    service={service}
+                    onUpdated={updated => setServices(prev => prev.map(item => item.id === updated.id ? updated : item))}
+                    onDeleted={() => setServices(prev => prev.filter(item => item.id !== service.id))}
+                  />
                 </Box>
               </Box>
             ))

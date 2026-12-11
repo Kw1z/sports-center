@@ -1,3 +1,4 @@
+import { AdminDeleteButton } from "./AdminResourceActions";
 import { useEffect, useState, type FormEvent } from "react";
 import {
   Box,
@@ -409,6 +410,12 @@ export const AdminRoomsPage = () => {
                   >
                     Изменить
                   </Button>
+                  <AdminDeleteButton
+                    resource="rooms"
+                    id={room.id}
+                    name={room.name}
+                    onDeleted={() => setRooms(prev => prev.filter(item => item.id !== room.id))}
+                  />
                 </Box>
               </Box>
             ))
