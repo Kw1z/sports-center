@@ -113,20 +113,20 @@ const isProfileComplete = (employee: AdminStaff) =>
 
 // Проверяем форму перед отправкой
 const validateStaffForm = (form: StaffForm): string => {
-  if (!form.display_name.trim()) {
+  if (form.display_name.trim().length < 2) {
     return "Укажите имя сотрудника";
   }
 
-  if (form.display_name.trim().length > 100) {
-    return "Имя не должно превышать 100 символов";
+  if (form.display_name.trim().length > 120) {
+    return "Имя не должно превышать 120 символов";
   }
 
   if (!form.position.trim()) {
     return "Укажите должность сотрудника";
   }
 
-  if (form.position.trim().length > 100) {
-    return "Должность не должна превышать 100 символов";
+  if (form.position.trim().length > 60) {
+    return "Должность не должна превышать 60 символов";
   }
 
   // Профиль можно оставить полностью пустым,
@@ -448,28 +448,12 @@ export const AdminStaffPage = () => {
         setStaff(staffData);
         setServices(servicesData);
 
-        const results = await Promise.all(
-          staffData.map(async (employee) => {
-            try {
-              const assigned =
-                await adminApi.getStaffServices(employee.id);
+        setServicesByStaff(Object.fromEntries(staffData.map(employee => [employee.id,
+          employee.service_ids.map(id => {
+            const service = servicesData.find(item => item.id === id);
+            return { id, name: service?.name ?? `Услуга #${id}` };
+          })])));
 
-              return [
-                employee.id,
-                assigned.map((service) => ({
-                  id: service.id,
-                  name: service.name,
-                })),
-              ] as const;
-            } catch {
-              return [employee.id, []] as const;
-            }
-          })
-        );
-
-        if (!cancelled) {
-          setServicesByStaff(Object.fromEntries(results));
-        }
       } catch (err) {
         if (!cancelled) {
           setError(
@@ -497,13 +481,16 @@ export const AdminStaffPage = () => {
     (employee) => employee.is_active
   ).length;
 
-  const instructors = staff.filter((employee) =>
-    employee.position.toLowerCase().includes("инструктор")
-  ).length;
-
-  const masseurs = staff.filter((employee) =>
-    employee.position.toLowerCase().includes("массажист")
-  ).length;
+  // Categories follow assigned services, not arbitrary job-title wording.
+  const staffCategory = (employee: AdminStaff) => {
+    const assigned = services.filter(service =>
+      (servicesByStaff[employee.id] ?? []).some(link => link.id === service.id));
+    if (assigned.some(service => service.code === "massage")) return "massage";
+    if (assigned.some(service => service.booking_type === "group")) return "instructor";
+    return "other";
+  };
+  const instructors = staff.filter(employee => staffCategory(employee) === "instructor").length;
+  const masseurs = staff.filter(employee => staffCategory(employee) === "massage").length;
 
   const others = staff.length - instructors - masseurs;
 
@@ -559,88 +546,13 @@ export const AdminStaffPage = () => {
     try {
       const data = formToPayload(editForm);
 
-      let updated = editStaff;
-
-      const hasProfileChanged =
-        JSON.stringify(data) !==
-        JSON.stringify({
-          display_name: editStaff.display_name,
-          position: editStaff.position,
-          code: editStaff.code,
-          direction: editStaff.direction,
-          specialization: editStaff.specialization,
-          experience_years: editStaff.experience_years,
-          description: editStaff.description,
-        });
-
-      if (hasProfileChanged) {
-        updated = await adminApi.updateStaff(
-          editStaff.id,
-          data
-        );
-
-        setStaff((prev) =>
-          prev.map((employee) =>
-            employee.id === updated.id ? updated : employee
-          )
-        );
-
-        setEditStaff(updated);
-      }
-
-      if (editActive !== updated.is_active) {
-        updated = await adminApi.updateStaffStatus(
-          editStaff.id,
-          editActive
-        );
-
-        setStaff((prev) =>
-          prev.map((employee) =>
-            employee.id === updated.id ? updated : employee
-          )
-        );
-
-        setEditStaff(updated);
-      }
-
-      // Вычисляем изменения в назначенных услугах
-      const currentIds = (
-        servicesByStaff[editStaff.id] ?? []
-      ).map((service) => service.id);
-
-      const toAssign = editServiceIds.filter(
-        (id) => !currentIds.includes(id)
-      );
-
-      const toRemove = currentIds.filter(
-        (id) => !editServiceIds.includes(id)
-      );
-
-      for (const serviceId of toAssign) {
-        await adminApi.assignStaffService(
-          editStaff.id,
-          serviceId
-        );
-      }
-
-      for (const serviceId of toRemove) {
-        await adminApi.removeStaffService(
-          editStaff.id,
-          serviceId
-        );
-      }
-
-      const refreshed = await adminApi.getStaffServices(
-        editStaff.id
-      );
-
-      setServicesByStaff((prev) => ({
-        ...prev,
-        [editStaff.id]: refreshed.map((service) => ({
-          id: service.id,
-          name: service.name,
-        })),
-      }));
+      const updated = await adminApi.updateStaff(editStaff.id, {
+        ...data, is_active: editActive, service_ids: editServiceIds,
+      });
+      setStaff(prev => prev.map(employee => employee.id === updated.id ? updated : employee));
+      setServicesByStaff(prev => ({ ...prev, [updated.id]: services
+        .filter(service => editServiceIds.includes(service.id))
+        .map(service => ({ id: service.id, name: service.name })) }));
 
       closeEditDialogAfterSave();
     } catch (err) {
@@ -910,6 +822,7 @@ export const AdminStaffPage = () => {
             mt: { xs: 4, lg: "63px" },
           }}
         >
+          <Box sx={{ overflowX: "auto" }}>
           <Box
             sx={{
               display: "grid",
@@ -945,7 +858,7 @@ export const AdminStaffPage = () => {
             ))}
           </Box>
 
-          <Box sx={{ overflowX: "auto" }}>
+          <Box sx={{ minWidth: 720 }}>
             {staff.length === 0 ? (
               <Typography
                 sx={{
@@ -1065,6 +978,7 @@ export const AdminStaffPage = () => {
                 </Box>
               ))
             )}
+          </Box>
           </Box>
         </Box>
       )}

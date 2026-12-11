@@ -67,20 +67,6 @@ const inputSx = {
 };
 
 // Подпись над полем формы
-const FieldLabel = ({ children }: { children: string }) => (
-  <Typography
-    component="label"
-    sx={{
-      display: "block",
-      color: "#102B52",
-      fontSize: 14,
-      fontWeight: 600,
-      mb: "10px",
-    }}
-  >
-    {children}
-  </Typography>
-);
 
 // Значения формы создания услуги (валюта фиксирована — RUB)
 const emptyCreateForm = {
@@ -236,6 +222,10 @@ export const AdminServicesPage = () => {
       return;
     }
 
+    if (!createForm.price.trim()) {
+      setCreateError("Укажите цену услуги, в том числе 0 для бесплатной услуги");
+      return;
+    }
     const price = Number(createForm.price.replace(",", "."));
 
     if (!Number.isFinite(price) || price < 0) {
@@ -578,9 +568,7 @@ export const AdminServicesPage = () => {
           </Typography>
 
           <Box component="form" onSubmit={(event) => { event.preventDefault(); void handleSavePrice(); }} noValidate>
-            <FieldLabel>Цена за сеанс</FieldLabel>
-
-            <AppTextField
+            <AppTextField label="Цена за сеанс"
               type="number"
               value={priceValue}
               onChange={(event) => setPriceValue(event.target.value)}
@@ -658,8 +646,7 @@ export const AdminServicesPage = () => {
               }}
             >
               <Box sx={{ mb: "21px" }}>
-                <FieldLabel>Название</FieldLabel>
-                <AppTextField
+                <AppTextField label="Название"
                   value={createForm.name}
                   onChange={(event) =>
                     handleCreateField("name", event.target.value)
@@ -671,8 +658,7 @@ export const AdminServicesPage = () => {
               </Box>
 
               <Box sx={{ mb: "21px" }}>
-                <FieldLabel>Код (a-z, 0-9, _)</FieldLabel>
-                <AppTextField
+                <AppTextField label="Код (a-z, 0-9, _)"
                   value={createForm.code}
                   onChange={(event) =>
                     handleCreateField("code", event.target.value)
@@ -684,8 +670,7 @@ export const AdminServicesPage = () => {
               </Box>
 
               <Box sx={{ mb: "21px" }}>
-                <FieldLabel>Тип записи</FieldLabel>
-                <AppTextField
+                <AppTextField label="Тип записи"
                   select
                   value={createForm.bookingType}
                   onChange={(event) =>
@@ -703,8 +688,7 @@ export const AdminServicesPage = () => {
               </Box>
 
               <Box sx={{ mb: "21px" }}>
-                <FieldLabel>Длительность (мин)</FieldLabel>
-                <AppTextField
+                <AppTextField label="Длительность (мин)"
                   type="number"
                   value={createForm.durationMinutes}
                   onChange={(event) =>
@@ -726,8 +710,7 @@ export const AdminServicesPage = () => {
               </Box>
 
               <Box sx={{ mb: "21px" }}>
-                <FieldLabel>Цена</FieldLabel>
-                <AppTextField
+                <AppTextField label="Цена"
                   type="number"
                   value={createForm.price}
                   onChange={(event) =>
@@ -749,8 +732,7 @@ export const AdminServicesPage = () => {
             </Box>
 
             <Box sx={{ mb: "21px" }}>
-              <FieldLabel>Описание (необязательно)</FieldLabel>
-              <AppTextField
+              <AppTextField label="Описание (необязательно)"
                 value={createForm.description}
                 onChange={(event) =>
                   handleCreateField("description", event.target.value)

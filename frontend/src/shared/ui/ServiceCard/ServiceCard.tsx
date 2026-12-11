@@ -32,15 +32,6 @@ const serviceImages: Record<string, string> = {
   diagnostics: "/images/diagnostics.jpg",
 };
 
-// Общая вместимость из макета Figma.
-// Это НЕ количество свободных мест на конкретный сеанс.
-const groupCapacity: Record<string, number> = {
-  yoga: 13,
-  pilates: 8,
-  cycling: 6,
-  stretching: 9,
-};
-
 const formatPrice = (service: Service): string => {
   const price = Number(service.price);
 
@@ -68,9 +59,8 @@ export const ServiceCard = ({
   const image = serviceImages[key];
 
   const isGroup =
-    key in groupCapacity || service.booking_type === "group";
+    service.booking_type === "group";
 
-  const capacity = groupCapacity[key];
 
   const isFeatured = variant === "featured";
 
@@ -303,11 +293,7 @@ export const ServiceCard = ({
                 whiteSpace: "nowrap",
               }}
             >
-              {capacity !== undefined
-                ? `${capacity} мест`
-                : isGroup
-                  ? "Групповое"
-                  : "По времени"}
+              {isGroup ? "Групповое" : "По времени"}
             </Box>
           </Box>
         </>

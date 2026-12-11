@@ -1,3 +1,4 @@
+import { useNow } from "../../../shared/lib/useNow";
 import { useEffect, useState } from "react";
 import {
   Box,
@@ -37,7 +38,7 @@ const formatDateTime = (iso: string) => {
   return `${day}.${month} · ${hours}:${minutes}`;
 };
 
-// ISO -> значение для <input type="datetime-local">
+// ISO -> значение для input datetime-local.
 const toLocalInput = (iso: string) => {
   const date = new Date(iso);
 
@@ -54,6 +55,7 @@ const toLocalInput = (iso: string) => {
 
 // Экран «Сеансы и записи»
 export const AdminSessionsPage = () => {
+  const now = useNow();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -193,7 +195,7 @@ export const AdminSessionsPage = () => {
         return;
       }
 
-      if (start.getTime() <= Date.now()) {
+      if (start.getTime() <= now) {
         setEditError("Начало занятия должно быть в будущем");
         return;
       }
@@ -271,7 +273,7 @@ export const AdminSessionsPage = () => {
 
   // Кнопка «Изменить»: активна только для будущих сеансов
   const isStarted = (session: AdminSession) =>
-    new Date(session.starts_at).getTime() <= Date.now();
+    new Date(session.starts_at).getTime() <= now;
 
   const isLocked = (session: AdminSession) =>
     session.status === "cancelled" || session.status === "completed";
@@ -657,6 +659,7 @@ export const AdminSessionsPage = () => {
                   </Typography>
 
                   <AppTextField
+                    label="Начало"
                     type="datetime-local"
                     value={editStart}
                     onChange={(event) => setEditStart(event.target.value)}
@@ -690,6 +693,7 @@ export const AdminSessionsPage = () => {
                   </Typography>
 
                   <AppTextField
+                    label="Вместимость"
                     type="number"
                     value={editCapacity}
                     onChange={(event) => setEditCapacity(event.target.value)}

@@ -1,3 +1,4 @@
+import { currentWeekStart } from "../../../shared/lib/week";
 import { useContext, useEffect, useMemo, useState } from "react";
 
 import {
@@ -9,7 +10,7 @@ import {
   Typography,
 } from "@mui/material";
 
-import { AuthContext } from "../../../features/authorization/model/AuthProvider";
+import { AuthContext } from "../../../features/authorization/model/AuthContext";
 import { Header } from "../../../widgets/header/ui/Header";
 import {
   sessionsApi,
@@ -20,27 +21,12 @@ import {
 const MAX_WEEK_OFFSET = 8;
 
 // Начало недели (понедельник) с учётом смещения
-const getWeekStart = (weekOffset: number): Date => {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
+const getWeekStart = (weekOffset: number): Date => currentWeekStart(new Date(), weekOffset);
 
-  // 0 = воскресенье, 1 = понедельник
-  const dayOfWeek = today.getDay();
-  const daysUntilMonday = (8 - dayOfWeek) % 7;
-
-  const date = new Date(today);
-
-  date.setDate(
-    date.getDate() + daysUntilMonday + weekOffset * 7
-  );
-
-  return date;
-};
-
-// «Ближайшая неделя» / «Через неделю» / «Через 2 недели» / «Через 5 недель»
+// «Текущая неделя» / «Через неделю» / «Через 2 недели» / «Через 5 недель»
 const getWeekLabel = (weekOffset: number): string => {
   if (weekOffset === 0) {
-    return "Ближайшая неделя";
+    return "Текущая неделя";
   }
 
   if (weekOffset === 1) {

@@ -125,7 +125,7 @@ export const authApi = {
   async changePassword(
     token: string,
     data: ChangePasswordData,
-  ): Promise<void> {
+  ): Promise<TokenResponse> {
     let response: Response;
 
     try {
@@ -145,6 +145,6 @@ export const authApi = {
       throw new Error(await getErrorMessage(response));
     }
 
-    // Успешный ответ может быть 200 или 204 без JSON.
+    return response.json() as Promise<TokenResponse>;
   },
 };

@@ -3,7 +3,7 @@ import { useContext } from "react";
 import { Box, Button, Container, Typography } from "@mui/material";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 
-import { AuthContext } from "../../../features/authorization/model/AuthProvider";
+import { AuthContext } from "../../../features/authorization/model/AuthContext";
 
 const baseNavItems = [
   { label: "Главная", path: "/" },

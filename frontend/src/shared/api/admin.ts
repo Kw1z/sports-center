@@ -15,7 +15,7 @@ export type AdminService = {
   booking_type: string;
   duration_minutes: number;
   requires_staff: boolean;
-  price: number;
+  price: string | number;
   currency_code: string;
   is_active: boolean;
 };
@@ -40,6 +40,7 @@ export type AdminStaff = {
 
   // Есть ли привязанная учётная запись для входа
   has_account: boolean;
+  service_ids: number[];
 
   code: string | null;
   direction: string | null;
@@ -132,6 +133,8 @@ export type AdminUser = {
 export type CreateStaffData = {
   display_name: string;
   position: string;
+  is_active?: boolean;
+  service_ids?: number[];
 
   code?: string | null;
   direction?: string | null;
@@ -174,7 +177,15 @@ export class ServiceFormError extends Error {
   }
 }
 
+export type AdminDashboard = {
+  sessions_today: number; bookings_today: number; available_today: number; active_services: number;
+  upcoming_sessions: AdminSession[];
+};
+
 export const adminApi = {
+  getDashboard: () => apiRequest<AdminDashboard>("/admin/dashboard", { headers: getAuthHeaders() }),
+  updateRoom: (roomId: number, data: {name: string; max_capacity: number; is_active: boolean}) =>
+    apiRequest<AdminRoom>(`/admin/rooms/${roomId}`, {method: "PATCH", headers: getAuthHeaders(), body: JSON.stringify(data)}),
   // ==========================
   // Получение данных
   // ==========================

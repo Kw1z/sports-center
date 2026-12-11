@@ -1,5 +1,5 @@
 
-# Секреты и настройки
+# РЎРµРєСЂРµС‚С‹ Рё РЅР°СЃС‚СЂРѕР№РєРё
 .env
 .env.*
 !.env.example
@@ -20,14 +20,18 @@ build/
 .idea/
 .vscode/
 
-# Системные файлы
+# РЎРёСЃС‚РµРјРЅС‹Рµ С„Р°Р№Р»С‹
 .DS_Store
 Thumbs.db
 
-# Настройки Claude Code
+# РќР°СЃС‚СЂРѕР№РєРё Claude Code
 .claude/settings.local.json
 
 
-# Загруженные фотографии тренеров
+# Р—Р°РіСЂСѓР¶РµРЅРЅС‹Рµ С„РѕС‚РѕРіСЂР°С„РёРё С‚СЂРµРЅРµСЂРѕРІ
 backend/static/staff/
 
+
+# Local test evidence
+frontend/test-results/
+frontend/playwright-report/

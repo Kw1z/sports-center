@@ -29,20 +29,6 @@ const inputSx = {
   },
 };
 
-const FieldLabel = ({ children }: { children: string }) => (
-  <Typography
-    component="label"
-    sx={{
-      display: "block",
-      color: "#102B52",
-      fontSize: 14,
-      fontWeight: 600,
-      mb: "10px",
-    }}
-  >
-    {children}
-  </Typography>
-);
 
 // «Зал» или «Кабинет»: помещения на одного человека — кабинеты
 const roomType = (capacity: number) => (capacity === 1 ? "Кабинет" : "Зал");
@@ -159,19 +145,9 @@ export const AdminRoomsPage = () => {
     setEditError("");
 
     try {
-      let updated = editRoom;
-
-      if (editName.trim() !== editRoom.name) {
-        updated = await adminApi.updateRoomName(editRoom.id, editName.trim());
-      }
-
-      if (capacity !== editRoom.max_capacity) {
-        updated = await adminApi.updateRoomCapacity(editRoom.id, capacity);
-      }
-
-      if (editActive !== editRoom.is_active) {
-        updated = await adminApi.updateRoomStatus(editRoom.id, editActive);
-      }
+      const updated = await adminApi.updateRoom(editRoom.id, {
+        name: editName.trim(), max_capacity: capacity, is_active: editActive,
+      });
 
       setRooms((prev) =>
         prev.map((room) => (room.id === updated.id ? updated : room))
@@ -478,8 +454,7 @@ export const AdminRoomsPage = () => {
         <DialogContent>
           <Box component="form" onSubmit={(event) => { event.preventDefault(); void handleSaveEdit(); }} noValidate>
             <Box sx={{ mt: "8px", mb: "21px" }}>
-              <FieldLabel>Название</FieldLabel>
-              <AppTextField
+              <AppTextField label="Название"
                 value={editName}
                 onChange={(event) => setEditName(event.target.value)}
                 fullWidth
@@ -489,8 +464,7 @@ export const AdminRoomsPage = () => {
             </Box>
 
             <Box sx={{ mb: "21px" }}>
-              <FieldLabel>Вместимость (человек)</FieldLabel>
-              <AppTextField
+              <AppTextField label="Вместимость (человек)"
                 type="number"
                 value={editCapacity}
                 onChange={(event) => setEditCapacity(event.target.value)}
@@ -573,8 +547,7 @@ export const AdminRoomsPage = () => {
         <DialogContent>
           <Box component="form" onSubmit={handleCreate} noValidate>
             <Box sx={{ mt: "8px", mb: "21px" }}>
-              <FieldLabel>Название</FieldLabel>
-              <AppTextField
+              <AppTextField label="Название"
                 value={createForm.name}
                 onChange={(event) =>
                   setCreateForm((prev) => ({ ...prev, name: event.target.value }))
@@ -586,8 +559,7 @@ export const AdminRoomsPage = () => {
             </Box>
 
             <Box sx={{ mb: "21px" }}>
-              <FieldLabel>Вместимость (человек)</FieldLabel>
-              <AppTextField
+              <AppTextField label="Вместимость (человек)"
                 type="number"
                 value={createForm.capacity}
                 onChange={(event) =>

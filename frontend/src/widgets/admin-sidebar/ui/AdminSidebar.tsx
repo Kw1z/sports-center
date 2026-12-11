@@ -1,5 +1,6 @@
+import { AuthContext } from "../../../features/authorization/model/AuthContext";
 
-import { useState } from "react";
+import { useContext, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 
 import {
@@ -33,6 +34,7 @@ const menuItems: AdminMenuItem[] = [
 
 export const AdminSidebar = () => {
   const [open, setOpen] = useState(false);
+  const auth = useContext(AuthContext);
 
   const navigate = useNavigate();
   const location = useLocation();
@@ -204,6 +206,10 @@ export const AdminSidebar = () => {
           })}
         </List>
 
+        <List>
+          <ListItemButton onClick={() => handleNavigate("/")}><ListItemText primary="На сайт" /></ListItemButton>
+          <ListItemButton onClick={() => { auth?.signOut(); handleNavigate("/login"); }}><ListItemText primary="Выйти" /></ListItemButton>
+        </List>
         <Box sx={{ flexGrow: 1 }} />
 
         {/* Низ панели */}

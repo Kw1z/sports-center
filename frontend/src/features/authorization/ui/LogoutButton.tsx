@@ -2,7 +2,7 @@
 import { useContext } from "react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@mui/material";
-import { AuthContext } from "../model/AuthProvider";
+import { AuthContext } from "../model/AuthContext";
 
 export const LogoutButton = () => {
   const auth = useContext(AuthContext);

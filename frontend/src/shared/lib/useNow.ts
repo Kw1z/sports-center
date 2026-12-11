@@ -1,0 +1,11 @@
+import { useEffect, useState } from "react";
+
+// Render stays pure while availability/history updates as time passes.
+export const useNow = (interval = 30000) => {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), interval);
+    return () => window.clearInterval(timer);
+  }, [interval]);
+  return now;
+};

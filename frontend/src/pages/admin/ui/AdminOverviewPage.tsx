@@ -1,23 +1,11 @@
+import { useEffect, useState } from "react";
+import { adminApi, type AdminDashboard } from "../../../shared/api/admin";
+import { Alert, CircularProgress } from "@mui/material";
 import { Box, Button, Container, Typography } from "@mui/material";
 import { useNavigate } from "react-router-dom";
 
 import { KpiCard } from "../../../shared/ui/KpiCard/KpiCard";
 import { StatusChip } from "../../../shared/ui/StatusChip/StatusChip";
-
-// Демо-данные из макета Figma (не реальные показатели backend)
-const kpiItems = [
-  { label: "Занятий сегодня", value: "18", footnote: "+3 к вчера" },
-  { label: "Бронирований", value: "126", footnote: "За сегодня" },
-  { label: "Свободных мест", value: "42", footnote: "На сегодня" },
-  { label: "Активных услуг", value: "9", footnote: "В каталоге" },
-];
-
-const upcomingSessions = [
-  { service: "Йога и баланс", time: "09:00", seats: "7/15", status: "Открыт" },
-  { service: "Пилатес", time: "12:30", seats: "10/12", status: "Открыт" },
-  { service: "Массаж", time: "14:00", seats: "1/1", status: "Занят" },
-  { service: "Сайкл", time: "18:30", seats: "6/12", status: "Открыт" },
-] as const;
 
 const quickActions = [
   { label: "Услуги и цены", path: "/admin/services" },
@@ -29,6 +17,25 @@ const quickActions = [
 // Экран «Обзор» — панель администратора
 export const AdminOverviewPage = () => {
   const navigate = useNavigate();
+  const [data, setData] = useState<AdminDashboard | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let active = true;
+    adminApi.getDashboard().then(value => { if (active) setData(value); })
+      .catch(err => { if (active) setError(err instanceof Error ? err.message : "Не удалось загрузить показатели"); });
+    return () => { active = false; };
+  }, []);
+  const kpiItems = data ? [
+    {label:"Занятий сегодня",value:String(data.sessions_today),footnote:"По расписанию клуба"},
+    {label:"Бронирований",value:String(data.bookings_today),footnote:"Создано сегодня"},
+    {label:"Свободных мест",value:String(data.available_today),footnote:"На будущие занятия сегодня"},
+    {label:"Активных услуг",value:String(data.active_services),footnote:"В каталоге"},
+  ] : [];
+  const upcomingSessions = data?.upcoming_sessions.map(session => ({
+    id:session.id, service:session.service_name,
+    time:new Date(session.starts_at).toLocaleString("ru-RU",{timeZone:"Europe/Moscow",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}),
+    seats:`${session.booked_count ?? 0}/${session.capacity}`, status:(session.available_spots ?? 0)>0 ? "Открыт" : "Занят",
+  })) ?? [];
 
   return (
     <Container
@@ -110,6 +117,9 @@ export const AdminOverviewPage = () => {
         </Button>
       </Box>
 
+      {error && <Alert severity="error">{error}</Alert>}
+      {!data && !error && <CircularProgress aria-label="Загрузка показателей" />}
+      {data && upcomingSessions.length === 0 && <Typography>Предстоящих занятий нет</Typography>}
       {/* KPI-карточки */}
       <Box
         sx={{
@@ -194,7 +204,7 @@ export const AdminOverviewPage = () => {
           {/* Строки */}
           {upcomingSessions.map((session, index) => (
             <Box
-              key={`${session.service}-${session.time}`}
+              key={session.id}
               sx={{
                 display: "grid",
                 gridTemplateColumns: {

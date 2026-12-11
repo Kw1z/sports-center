@@ -1,3 +1,4 @@
+import { useNow } from "../../../shared/lib/useNow";
 
 import { useContext, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -37,7 +38,7 @@ import VisibilityOutlinedIcon from "@mui/icons-material/VisibilityOutlined";
 import VisibilityOffOutlinedIcon from "@mui/icons-material/VisibilityOffOutlined";
 
 import { Header } from "../../../widgets/header/ui/Header";
-import { AuthContext } from "../../../features/authorization/model/AuthProvider";
+import { AuthContext } from "../../../features/authorization/model/AuthContext";
 import { authApi } from "../../../shared/api/auth";
 import { bookingsApi, type Booking } from "../../../shared/api/bookings";
 
@@ -218,7 +219,8 @@ export const BookingsPage = () => {
       return;
     }
 
-    if (phone && !/^\+?[0-9()\s-]{7,20}$/.test(phone)) {
+    const phoneDigits = phone.replace(/\D/g, "").length;
+    if (phone && (!/^\+?[0-9()\s-]{7,20}$/.test(phone) || phoneDigits < 7 || phoneDigits > 15)) {
       setProfileError("Введите корректный номер телефона");
       return;
     }
@@ -286,11 +288,12 @@ export const BookingsPage = () => {
     setPasswordSaving(true);
 
     try {
-      await authApi.changePassword(token, {
+      const changed = await authApi.changePassword(token, {
         current_password: currentPassword,
         new_password: newPassword,
       });
 
+      await auth?.signIn(changed.access_token);
       // Удаляем пароли из полей после успеха
       resetPasswordForm();
 
@@ -317,8 +320,6 @@ export const BookingsPage = () => {
     if (authLoading) return;
 
     if (!token) {
-      setBookings([]);
-      setLoading(false);
       return;
     }
 
@@ -359,7 +360,7 @@ export const BookingsPage = () => {
   }, [token, authLoading]);
 
   // История определяется по статусу и времени занятия
-  const now = Date.now();
+  const now = useNow();
 
   const isHistoryBooking = (booking: Booking): boolean => {
     if (
@@ -555,7 +556,7 @@ export const BookingsPage = () => {
           </Box>
         )}
 
-        {(loading || authLoading) && (
+        {((token && loading) || authLoading) && (
           <Box
             sx={{
               display: "flex",
@@ -888,7 +889,7 @@ export const BookingsPage = () => {
                         Boolean(
                           session &&
                             new Date(session.starts_at).getTime() >
-                              Date.now(),
+                              now,
                         );
 
                       return (

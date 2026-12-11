@@ -57,18 +57,10 @@ export const StaffPhotoUpload = ({
 
   // Создаём предпросмотр фотографии
   useEffect(() => {
-    if (!selectedFile) {
-      setPreviewUrl(null);
-      return;
-    }
-
-    const url = URL.createObjectURL(selectedFile);
-    setPreviewUrl(url);
-
     return () => {
-      URL.revokeObjectURL(url);
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
     };
-  }, [selectedFile]);
+  }, [previewUrl]);
 
   // Выбор фотографии
   const handleFileChange = (
@@ -96,6 +88,7 @@ export const StaffPhotoUpload = ({
     }
 
     setSelectedFile(file);
+    setPreviewUrl(URL.createObjectURL(file));
     setIsUploaded(false);
   };
 
@@ -188,6 +181,7 @@ export const StaffPhotoUpload = ({
 
   const handleRemoveSelected = () => {
     setSelectedFile(null);
+    setPreviewUrl(null);
     setError("");
     setSuccess("");
     setIsUploaded(false);
@@ -242,7 +236,7 @@ export const StaffPhotoUpload = ({
           {previewUrl ?? currentPhotoUrl ? (
             <Box
               component="img"
-              src={previewUrl ?? currentPhotoUrl ?? undefined}
+              src={(selectedFile ? previewUrl : null) ?? currentPhotoUrl ?? undefined}
               alt={`Фотография: ${staffName}`}
               sx={{
                 width: "100%",
