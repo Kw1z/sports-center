@@ -8,6 +8,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
 from database import engine
+from routers import staff_portal
 from routers import (
     admin_bookings,
     admin_dashboard,
@@ -130,3 +131,4 @@ app.include_router(admin_staff_photos.router)
 app.include_router(admin_bookings.router)
 app.include_router(admin_users.router)
 app.include_router(admin_dashboard.router)
+app.include_router(staff_portal.router)
