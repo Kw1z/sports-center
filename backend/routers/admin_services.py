@@ -1,3 +1,5 @@
+from media import remove_unused
+from validation import IntId, BigId
 from fastapi import APIRouter, HTTPException, Depends
 from sqlalchemy import text, select
 from sqlalchemy.exc import SQLAlchemyError, IntegrityError
@@ -81,7 +83,7 @@ def create_service(
     response_model=ServiceResponse
 )
 def update_service_price(
-    service_id: int,
+    service_id: IntId,
     data: ServicePriceUpdate,
     admin: User = Depends(get_current_admin),
     db: Session = Depends(get_db)
@@ -118,7 +120,7 @@ def update_service_price(
     response_model=ServiceResponse
 )
 def update_service_status(
-    service_id: int,
+    service_id: IntId,
     data: ServiceStatusUpdate,
     admin: User = Depends(get_current_admin),
     db: Session = Depends(get_db)
@@ -155,7 +157,7 @@ def update_service_status(
     response_model=ServiceResponse
 )
 def update_admin_service_details(
-    service_id: int,
+    service_id: IntId,
     data: ServiceDetailsUpdate,
     admin: User = Depends(get_current_admin),
     db: Session = Depends(get_db)
@@ -222,7 +224,7 @@ def get_admin_services(
     status_code=204
 )
 def delete_admin_service(
-    service_id: int,
+    service_id: IntId,
     admin: User = Depends(get_current_admin),
     db: Session = Depends(get_db)
 ):
@@ -270,6 +272,7 @@ def delete_admin_service(
         )
 
     # 3. Удаляем неиспользованную услугу
+    old_image_url = service.image_url
     db.delete(service)
 
     try:
@@ -287,4 +290,5 @@ def delete_admin_service(
             detail="Не удалось удалить услугу"
         )
 
+    remove_unused(db, old_image_url)
     return None

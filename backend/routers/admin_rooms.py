@@ -1,3 +1,4 @@
+from validation import IntId, BigId
 from uuid import uuid4
 from datetime import datetime, timezone
 from fastapi import APIRouter, HTTPException, Depends
@@ -9,7 +10,7 @@ from schemas import (
     RoomResponse,
     RoomCreate,
     RoomCapacityUpdate,
-    RoomNameUpdate,
+    RoomNameUpdate, RoomUpdate,
     RoomStatusUpdate,
 )
 from dependencies import get_db, get_current_admin
@@ -94,7 +95,7 @@ def create_admin_room(
     response_model=RoomResponse
 )
 def update_room_capacity(
-    room_id: int,
+    room_id: IntId,
     data: RoomCapacityUpdate,
     admin: User = Depends(get_current_admin),
     db: Session = Depends(get_db)
@@ -155,13 +156,13 @@ def update_room_capacity(
     response_model=RoomResponse
 )
 def update_room_name(
-    room_id: int,
-    data: RoomNameUpdate,
+    room_id: IntId,
+    data: RoomUpdate,
     admin: User = Depends(get_current_admin),
     db: Session = Depends(get_db)
 ):
     # 1. Ищем зал
-    room = db.get(Room, room_id)
+    room = db.scalar(select(Room).where(Room.id == room_id).with_for_update())
 
     if room is None:
         raise HTTPException(
@@ -169,17 +170,23 @@ def update_room_name(
             detail="Зал не найден"
         )
 
-    # 2. Проверяем новое название
-    new_name = data.name.strip()
-
-    if not new_name:
-        raise HTTPException(
-            status_code=422,
-            detail="Название зала не может быть пустым"
-        )
-
-    # 3. Изменяем название
-    room.name = new_name
+    changes = data.model_dump(exclude_unset=True)
+    if not changes or any(value is None for value in changes.values()):
+        raise HTTPException(422, "Укажите непустые поля для изменения")
+    if "name" in changes:
+        changes["name"] = changes["name"].strip()
+        if not changes["name"]:
+            raise HTTPException(422, "Название не может быть пустым")
+    if "max_capacity" in changes and db.scalar(select(TrainingSession.id).where(
+        TrainingSession.room_id == room_id, TrainingSession.status != "cancelled",
+        TrainingSession.capacity > changes["max_capacity"]).limit(1)) is not None:
+        raise HTTPException(409, "Вместимость меньше вместимости существующего занятия")
+    if changes.get("is_active") is False and db.scalar(select(TrainingSession.id).where(
+        TrainingSession.room_id == room_id, TrainingSession.status.in_(["draft", "open"]),
+        TrainingSession.ends_at > datetime.now(timezone.utc)).limit(1)) is not None:
+        raise HTTPException(409, "В зале запланированы занятия")
+    for key, value in changes.items():
+        setattr(room, key, value)
 
     # 4. Сохраняем в PostgreSQL
     try:
@@ -201,7 +208,7 @@ def update_room_name(
     response_model=RoomResponse
 )
 def update_room_status(
-    room_id: int,
+    room_id: IntId,
     data: RoomStatusUpdate,
     admin: User = Depends(get_current_admin),
     db: Session = Depends(get_db)
@@ -266,7 +273,7 @@ def update_room_status(
     status_code=204
 )
 def delete_admin_room(
-    room_id: int,
+    room_id: IntId,
     admin: User = Depends(get_current_admin),
     db: Session = Depends(get_db)
 ):

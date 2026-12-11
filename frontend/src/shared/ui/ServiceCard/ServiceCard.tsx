@@ -1,3 +1,4 @@
+import { MediaImage } from "../MediaImage";
 
 import { Box, Typography } from "@mui/material";
 import { Link } from "react-router-dom";
@@ -8,37 +9,6 @@ type ServiceCardProps = {
   service: Service;
   variant?: "catalog" | "featured";
   roomName?: string;
-};
-
-const getServiceKey = (service: Service): string => {
-  const value = `${service.name} ${service.code}`.toLowerCase();
-
-  if (/йога|yoga/.test(value)) return "yoga";
-  if (/пилатес|pilates/.test(value)) return "pilates";
-  if (/сайкл|cycling|cycle|spin/.test(value)) return "cycling";
-  if (/растяж|stretch/.test(value)) return "stretching";
-  if (/массаж|massage/.test(value)) return "massage";
-  if (/диагност|diagnos/.test(value)) return "diagnostics";
-
-  return "other";
-};
-
-const serviceImages: Record<string, string> = {
-  yoga: "/images/yoga.jpg",
-  pilates: "/images/pilates.jpg",
-  cycling: "/images/cycling.jpg",
-  stretching: "/images/stretching.jpg",
-  massage: "/images/massazh.jpg",
-  diagnostics: "/images/diagnostics.jpg",
-};
-
-// Общая вместимость из макета Figma.
-// Это НЕ количество свободных мест на конкретный сеанс.
-const groupCapacity: Record<string, number> = {
-  yoga: 13,
-  pilates: 8,
-  cycling: 6,
-  stretching: 9,
 };
 
 const formatPrice = (service: Service): string => {
@@ -64,13 +34,11 @@ export const ServiceCard = ({
   variant = "catalog",
   roomName,
 }: ServiceCardProps) => {
-  const key = getServiceKey(service);
-  const image = serviceImages[key];
+  const image = service.image_url || "/images/media-placeholder.svg";
 
   const isGroup =
-    key in groupCapacity || service.booking_type === "group";
+    service.booking_type === "group";
 
-  const capacity = groupCapacity[key];
 
   const isFeatured = variant === "featured";
 
@@ -109,8 +77,7 @@ export const ServiceCard = ({
             }}
           >
             {image && (
-              <Box
-                component="img"
+              <MediaImage
                 src={image}
                 alt={service.name}
                 sx={{
@@ -206,8 +173,7 @@ export const ServiceCard = ({
               }}
             >
               {image && (
-                <Box
-                  component="img"
+                <MediaImage
                   src={image}
                   alt={service.name}
                   sx={{
@@ -303,11 +269,7 @@ export const ServiceCard = ({
                 whiteSpace: "nowrap",
               }}
             >
-              {capacity !== undefined
-                ? `${capacity} мест`
-                : isGroup
-                  ? "Групповое"
-                  : "По времени"}
+              {isGroup ? "Групповое" : "По времени"}
             </Box>
           </Box>
         </>

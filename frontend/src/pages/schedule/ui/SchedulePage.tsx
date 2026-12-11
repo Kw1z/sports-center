@@ -1,3 +1,6 @@
+import { MediaImage } from "../../../shared/ui/MediaImage";
+import { currentWeekStart } from "../../../shared/lib/week";
+import { useNow } from "../../../shared/lib/useNow";
 
 import {
   useCallback,
@@ -34,7 +37,7 @@ import ChevronRightIcon from "@mui/icons-material/ChevronRight";
 
 import { Header } from "../../../widgets/header/ui/Header";
 
-import { AuthContext } from "../../../features/authorization/model/AuthProvider";
+import { AuthContext } from "../../../features/authorization/model/AuthContext";
 
 import {
   sessionsApi,
@@ -59,38 +62,10 @@ const getDateKey = (date: Date): string => {
   return `${year}-${month}-${day}`;
 };
 
-// Получение ближайшего понедельника.
-//
-// Например:
-// Сегодня пятница, 20 ноября 2026 года.
-// Первая неделя: 23–29 ноября.
-//
-// При переключении ползунка:
-// weekOffset = 1 -> 30 ноября – 6 декабря
-// weekOffset = 2 -> 7–13 декабря
-const getDayWithOffset = (
-  weekOffset: number,
-  dayOffset = 0
-): Date => {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-
-  // 0 = воскресенье, 1 = понедельник
-  const dayOfWeek = today.getDay();
-
-  // Дни до ближайшего понедельника
-  // Если сегодня понедельник, берём сегодня
-  const daysUntilMonday = (8 - dayOfWeek) % 7;
-
-  const date = new Date(today);
-
-  date.setDate(
-    today.getDate() +
-      daysUntilMonday +
-      weekOffset * 7 +
-      dayOffset
-  );
-
+// Текущая календарная неделя, включая оставшиеся дни.
+const getDayWithOffset = (weekOffset: number, dayOffset = 0): Date => {
+  const date = currentWeekStart(new Date(), weekOffset);
+  date.setDate(date.getDate() + dayOffset);
   return date;
 };
 
@@ -113,7 +88,7 @@ const getDuration = (session: TrainingSession): number => {
 // Подпись выбранной недели
 const getWeekLabel = (weekOffset: number): string => {
   if (weekOffset === 0) {
-    return "Ближайшая неделя";
+    return "Текущая неделя";
   }
 
   if (weekOffset === 1) {
@@ -251,6 +226,7 @@ const SessionAvailability = ({
 
 // Основная страница расписания
 export const SchedulePage = () => {
+  const now = useNow();
   const navigate = useNavigate();
   const auth = useContext(AuthContext);
 
@@ -265,7 +241,7 @@ export const SchedulePage = () => {
   // Выбранная дата:
   // первый день ближайшей недели (понедельник)
   const [selectedDate, setSelectedDate] = useState(
-    () => getDateKey(getDayWithOffset(0))
+    () => getDateKey(new Date())
   );
 
   // Смещение недель: от 0 до 8
@@ -315,7 +291,7 @@ export const SchedulePage = () => {
     // После смены недели выделяем понедельник
     const monday = getDayWithOffset(nextOffset);
 
-    setSelectedDate(getDateKey(monday));
+    setSelectedDate(getDateKey(nextOffset === 0 ? new Date() : monday));
   };
 
   // Обновление расписания с сервера
@@ -417,7 +393,6 @@ export const SchedulePage = () => {
     const token = auth?.token;
 
     if (!token) {
-      setBookedSessionIds([]);
       return;
     }
 
@@ -468,7 +443,6 @@ export const SchedulePage = () => {
 
   // Фильтрация тренировок
   const filteredSessions = useMemo(() => {
-    const now = Date.now();
 
     return sessions
       .filter((session) => {
@@ -504,6 +478,7 @@ export const SchedulePage = () => {
     sessions,
     selectedDate,
     selectedService,
+    now,
   ]);
 
   // Запись на тренировку
@@ -526,7 +501,7 @@ export const SchedulePage = () => {
     }
 
     // Повторная запись запрещена
-    if (bookedSessionIds.includes(sessionId)) {
+    if ((auth?.token ? bookedSessionIds : []).includes(sessionId)) {
       setNotification({
         message:
           "Вы уже записались на это занятие.",
@@ -739,6 +714,7 @@ export const SchedulePage = () => {
                 return (
                   <Button
                     key={dateKey}
+                    disabled={dateKey < getDateKey(new Date(now))}
                     variant={
                       isSelected
                         ? "contained"
@@ -1122,7 +1098,7 @@ export const SchedulePage = () => {
                       bookingSessionId === session.id;
 
                     const isBooked =
-                      bookedSessionIds.includes(
+                      (auth?.token ? bookedSessionIds : []).includes(
                         session.id
                       );
 
@@ -1207,6 +1183,7 @@ export const SchedulePage = () => {
                           </Box>
 
                           <Box sx={{ minWidth: 0 }}>
+                            <MediaImage src={session.service_image_url} alt={`Услуга: ${session.service_name}`} sx={{width:96,height:64,objectFit:"cover",borderRadius:2,mb:1}} />
                             <Typography
                               component="h3"
                               sx={{
@@ -1284,6 +1261,7 @@ export const SchedulePage = () => {
                                 color: "#6B819E",
                               }}
                             >
+                              <MediaImage src={session.staff_photo_url} alt={`Тренер: ${session.staff_name || "не назначен"}`} sx={{width:32,height:32,objectFit:"cover",borderRadius:"50%",verticalAlign:"middle",mr:1}} />
                               {session.staff_name ||
                                 "Тренер не назначен"}
                             </Typography>

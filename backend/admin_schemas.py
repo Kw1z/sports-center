@@ -6,9 +6,9 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 # Создание занятия администратором
 class AdminSessionCreate(BaseModel):
-    service_id: int = Field(gt=0)
-    room_id: int = Field(gt=0)
-    staff_id: int | None = Field(default=None, gt=0)
+    service_id: int = Field(gt=0, le=2**31-1)
+    room_id: int = Field(gt=0, le=2**31-1)
+    staff_id: int | None = Field(default=None, gt=0, le=2**31-1)
 
     starts_at: AwareDatetime
     ends_at: AwareDatetime
@@ -20,8 +20,8 @@ class AdminSessionCreate(BaseModel):
 
 # Редактирование занятия администратором
 class AdminSessionUpdate(BaseModel):
-    room_id: int | None = Field(default=None, gt=0)
-    staff_id: int | None = Field(default=None, gt=0)
+    room_id: int | None = Field(default=None, gt=0, le=2**31-1)
+    staff_id: int | None = Field(default=None, gt=0, le=2**31-1)
 
     starts_at: AwareDatetime | None = None
     ends_at: AwareDatetime | None = None
@@ -58,6 +58,11 @@ class AdminUserStatusUpdate(BaseModel):
 
 # Основные показатели административной панели
 class AdminDashboardResponse(BaseModel):
+    sessions_today: int
+    bookings_today: int
+    available_today: int
+    active_services: int
+    upcoming_sessions: list[dict]
     total_users: int
     active_users: int
 

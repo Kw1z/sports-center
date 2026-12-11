@@ -3,7 +3,7 @@ import { useContext, type ReactNode } from "react";
 import { Navigate, useLocation } from "react-router-dom";
 import { Box, CircularProgress } from "@mui/material";
 
-import { AuthContext } from "../model/AuthProvider";
+import { AuthContext } from "../model/AuthContext";
 
 type ProtectedRouteProps = {
   children: ReactNode;

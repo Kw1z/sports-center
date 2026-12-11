@@ -1,3 +1,4 @@
+from validation import IntId, BigId
 from datetime import datetime, timezone
 from fastapi import APIRouter, HTTPException, Depends
 from sqlalchemy import select, func, update
@@ -28,7 +29,7 @@ router = APIRouter()
     response_model=SessionResponse
 )
 def update_admin_session(
-    session_id: int,
+    session_id: BigId,
     data: AdminSessionUpdate,
     admin: User = Depends(get_current_admin),
     db: Session = Depends(get_db)
@@ -239,7 +240,7 @@ def update_admin_session(
     response_model=SessionResponse
 )
 def update_admin_session_status(
-    session_id: int,
+    session_id: BigId,
     data: AdminSessionStatusUpdate,
     admin: User = Depends(get_current_admin),
     db: Session = Depends(get_db)

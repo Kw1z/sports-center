@@ -271,7 +271,7 @@ export const AdminUsersPage = () => {
                 >
                   {user.full_name}
                 </Typography>
-                <Typography sx={{ color: "#6B819E", fontSize: 15 }}>
+                <Typography sx={{ color: "#6B819E", fontSize: 15, minWidth: 0, overflowWrap: "anywhere" }}>
                   {user.email}
                 </Typography>
                 <Typography sx={{ color: "#6B819E", fontSize: 15 }}>
@@ -351,7 +351,7 @@ export const AdminUsersPage = () => {
               <Box
                 sx={{
                   display: "grid",
-                  gridTemplateColumns: "160px 1fr",
+                  gridTemplateColumns: { xs: "1fr", sm: "160px minmax(0, 1fr)" },
                   rowGap: "14px",
                   mt: "8px",
                   mb: "24px",
@@ -367,28 +367,28 @@ export const AdminUsersPage = () => {
                 <Typography sx={{ color: "#6B819E", fontSize: 14 }}>
                   Email
                 </Typography>
-                <Typography sx={{ color: "#102B52", fontSize: 14 }}>
+                <Typography sx={{ color: "#102B52", fontSize: 14, overflowWrap: "anywhere" }}>
                   {profileUser.email}
                 </Typography>
 
                 <Typography sx={{ color: "#6B819E", fontSize: 14 }}>
                   Телефон
                 </Typography>
-                <Typography sx={{ color: "#102B52", fontSize: 14 }}>
+                <Typography sx={{ color: "#102B52", fontSize: 14, overflowWrap: "anywhere" }}>
                   {profileUser.phone ?? "—"}
                 </Typography>
 
                 <Typography sx={{ color: "#6B819E", fontSize: 14 }}>
                   Роль
                 </Typography>
-                <Typography sx={{ color: "#102B52", fontSize: 14 }}>
+                <Typography sx={{ color: "#102B52", fontSize: 14, overflowWrap: "anywhere" }}>
                   {roleLabel(profileUser.role_id)}
                 </Typography>
 
                 <Typography sx={{ color: "#6B819E", fontSize: 14 }}>
                   Регистрация
                 </Typography>
-                <Typography sx={{ color: "#102B52", fontSize: 14 }}>
+                <Typography sx={{ color: "#102B52", fontSize: 14, overflowWrap: "anywhere" }}>
                   {formatDate(profileUser.created_at)}
                 </Typography>
 

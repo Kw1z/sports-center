@@ -1,3 +1,4 @@
+import { AdminEntityActions } from "./AdminResourceActions";
 import { useEffect, useState, type FormEvent } from "react";
 import {
   Box,
@@ -29,20 +30,6 @@ const inputSx = {
   },
 };
 
-const FieldLabel = ({ children }: { children: string }) => (
-  <Typography
-    component="label"
-    sx={{
-      display: "block",
-      color: "#102B52",
-      fontSize: 14,
-      fontWeight: 600,
-      mb: "10px",
-    }}
-  >
-    {children}
-  </Typography>
-);
 
 // «Зал» или «Кабинет»: помещения на одного человека — кабинеты
 const roomType = (capacity: number) => (capacity === 1 ? "Кабинет" : "Зал");
@@ -159,19 +146,9 @@ export const AdminRoomsPage = () => {
     setEditError("");
 
     try {
-      let updated = editRoom;
-
-      if (editName.trim() !== editRoom.name) {
-        updated = await adminApi.updateRoomName(editRoom.id, editName.trim());
-      }
-
-      if (capacity !== editRoom.max_capacity) {
-        updated = await adminApi.updateRoomCapacity(editRoom.id, capacity);
-      }
-
-      if (editActive !== editRoom.is_active) {
-        updated = await adminApi.updateRoomStatus(editRoom.id, editActive);
-      }
+      const updated = await adminApi.updateRoom(editRoom.id, {
+        name: editName.trim(), max_capacity: capacity, is_active: editActive,
+      });
 
       setRooms((prev) =>
         prev.map((room) => (room.id === updated.id ? updated : room))
@@ -342,6 +319,7 @@ export const AdminRoomsPage = () => {
             bgcolor: "#FFFFFF",
             borderRadius: "16px",
             p: "12px",
+            overflowX: "auto",
             mt: { xs: 4, lg: "63px" },
           }}
         >
@@ -353,10 +331,8 @@ export const AdminRoomsPage = () => {
               px: "14px",
               display: "grid",
               alignItems: "center",
-              gridTemplateColumns: {
-                xs: "minmax(0, 2fr) minmax(0, 1fr)",
-                lg: "minmax(0, 280fr) minmax(0, 220fr) minmax(0, 200fr) minmax(0, 180fr) minmax(0, 150fr)",
-              },
+              gridTemplateColumns: "minmax(0, 280fr) minmax(0, 220fr) minmax(0, 200fr) minmax(0, 180fr) minmax(0, 150fr)",
+              minWidth: 720,
               gap: 1,
             }}
           >
@@ -384,10 +360,8 @@ export const AdminRoomsPage = () => {
                   px: "14px",
                   display: "grid",
                   alignItems: "center",
-                  gridTemplateColumns: {
-                    xs: "minmax(0, 2fr) minmax(0, 1fr)",
-                    lg: "minmax(0, 280fr) minmax(0, 220fr) minmax(0, 200fr) minmax(0, 180fr) minmax(0, 150fr)",
-                  },
+                  gridTemplateColumns: "minmax(0, 280fr) minmax(0, 220fr) minmax(0, 200fr) minmax(0, 180fr) minmax(0, 150fr)",
+                  minWidth: 720,
                   gap: 1,
                   minHeight: 57,
                   py: "12px",
@@ -420,19 +394,11 @@ export const AdminRoomsPage = () => {
                   {room.is_active ? "Доступен" : "Недоступен"}
                 </Typography>
                 <Box>
-                  <Button
-                    onClick={() => openEditDialog(room)}
-                    sx={{
-                      color: "#176BFF",
-                      fontSize: 15,
-                      fontWeight: 600,
-                      textTransform: "none",
-                      px: 0,
-                      minWidth: 0,
-                    }}
-                  >
-                    Изменить
-                  </Button>
+                  <AdminEntityActions
+                    resource="rooms" id={room.id} name={room.name}
+                    onEdit={() => openEditDialog(room)}
+                    onDeleted={() => setRooms(prev => prev.filter(item => item.id !== room.id))}
+                  />
                 </Box>
               </Box>
             ))
@@ -478,8 +444,7 @@ export const AdminRoomsPage = () => {
         <DialogContent>
           <Box component="form" onSubmit={(event) => { event.preventDefault(); void handleSaveEdit(); }} noValidate>
             <Box sx={{ mt: "8px", mb: "21px" }}>
-              <FieldLabel>Название</FieldLabel>
-              <AppTextField
+              <AppTextField label="Название"
                 value={editName}
                 onChange={(event) => setEditName(event.target.value)}
                 fullWidth
@@ -489,8 +454,7 @@ export const AdminRoomsPage = () => {
             </Box>
 
             <Box sx={{ mb: "21px" }}>
-              <FieldLabel>Вместимость (человек)</FieldLabel>
-              <AppTextField
+              <AppTextField label="Вместимость (человек)"
                 type="number"
                 value={editCapacity}
                 onChange={(event) => setEditCapacity(event.target.value)}
@@ -573,8 +537,7 @@ export const AdminRoomsPage = () => {
         <DialogContent>
           <Box component="form" onSubmit={handleCreate} noValidate>
             <Box sx={{ mt: "8px", mb: "21px" }}>
-              <FieldLabel>Название</FieldLabel>
-              <AppTextField
+              <AppTextField label="Название"
                 value={createForm.name}
                 onChange={(event) =>
                   setCreateForm((prev) => ({ ...prev, name: event.target.value }))
@@ -586,8 +549,7 @@ export const AdminRoomsPage = () => {
             </Box>
 
             <Box sx={{ mb: "21px" }}>
-              <FieldLabel>Вместимость (человек)</FieldLabel>
-              <AppTextField
+              <AppTextField label="Вместимость (человек)"
                 type="number"
                 value={createForm.capacity}
                 onChange={(event) =>

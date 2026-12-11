@@ -1,3 +1,4 @@
+from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
@@ -7,6 +8,8 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
 from database import engine
+from media import UPLOAD_DIR
+from routers import staff_portal
 from routers import (
     admin_bookings,
     admin_dashboard,
@@ -26,7 +29,23 @@ from routers import (
 )
 
 
+@asynccontextmanager
+async def lifespan(_app):
+    with engine.connect() as conn:
+        privileged = conn.execute(text("SELECT rolsuper, rolcreatedb, rolcreaterole FROM pg_roles WHERE rolname=current_user")).one()
+        if any(privileged):
+            raise RuntimeError("Backend требует ограниченную роль БД. Выполните provision_db.py и укажите DB_USER=bluepulse_app")
+        try:
+            conn.execute(text("SELECT token_version FROM public.users LIMIT 0"))
+            conn.execute(text("SELECT key_hash FROM public.login_attempts LIMIT 0"))
+            conn.execute(text("SELECT image_url FROM public.services LIMIT 0"))
+        except SQLAlchemyError as exc:
+            raise RuntimeError("Схема БД не обновлена. Выполните provision_db.py перед запуском backend") from exc
+    yield
+
+
 app = FastAPI(
+    lifespan=lifespan,
     title="BluePulse API",
     description="Backend спортивного центра BluePulse",
     version="0.2.0",
@@ -99,6 +118,8 @@ def database_health():
 
 
 app.include_router(auth.router)
+app.mount('/uploads/staff', StaticFiles(directory=str(UPLOAD_DIR / 'staff')), name='staff-uploads')
+app.mount('/uploads/services', StaticFiles(directory=str(UPLOAD_DIR / 'services')), name='service-uploads')
 app.include_router(catalog.router)
 app.include_router(schedule.router)
 app.include_router(bookings.router)
@@ -114,3 +135,4 @@ app.include_router(admin_staff_photos.router)
 app.include_router(admin_bookings.router)
 app.include_router(admin_users.router)
 app.include_router(admin_dashboard.router)
+app.include_router(staff_portal.router)

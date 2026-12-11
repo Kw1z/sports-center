@@ -41,20 +41,6 @@ const inputSx = {
 };
 
 // Подпись над полем формы
-const FieldLabel = ({ children }: { children: string }) => (
-  <Typography
-    component="label"
-    sx={{
-      display: "block",
-      color: "#102B52",
-      fontSize: 14,
-      fontWeight: 600,
-      mb: "10px",
-    }}
-  >
-    {children}
-  </Typography>
-);
 
 // Дата в формате YYYY-MM-DD для <input type="date">
 const todayIso = () => {
@@ -155,7 +141,6 @@ export const AdminCreateSessionPage = () => {
   // только активных сотрудников с назначенной услугой
   useEffect(() => {
     if (form.serviceId === "") {
-      setStaff([]);
       return;
     }
 
@@ -425,8 +410,7 @@ export const AdminCreateSessionPage = () => {
             >
               {/* Строка 1 */}
               <Box>
-                <FieldLabel>Услуга</FieldLabel>
-                <AppTextField
+                <AppTextField label="Услуга"
                   select
                   value={form.serviceId}
                   onChange={(event) =>
@@ -442,8 +426,7 @@ export const AdminCreateSessionPage = () => {
                 </AppTextField>
               </Box>
               <Box>
-                <FieldLabel>Дата</FieldLabel>
-                <AppTextField
+                <AppTextField label="Дата"
                   type="date"
                   value={form.date}
                   onChange={(event) => handleChange("date", event.target.value)}
@@ -453,8 +436,7 @@ export const AdminCreateSessionPage = () => {
 
               {/* Строка 2 */}
               <Box>
-                <FieldLabel>Начало</FieldLabel>
-                <AppTextField
+                <AppTextField label="Начало"
                   type="time"
                   value={form.startTime}
                   onChange={(event) =>
@@ -464,8 +446,7 @@ export const AdminCreateSessionPage = () => {
                 />
               </Box>
               <Box>
-                <FieldLabel>Окончание (по услуге)</FieldLabel>
-                <AppTextField
+                <AppTextField label="Окончание (по услуге)"
                   value={endTime}
                   slotProps={{ input: { readOnly: true } }}
                   sx={inputSx}
@@ -474,8 +455,7 @@ export const AdminCreateSessionPage = () => {
 
               {/* Строка 3 */}
               <Box>
-                <FieldLabel>Помещение</FieldLabel>
-                <AppTextField
+                <AppTextField label="Помещение"
                   select
                   value={form.roomId}
                   onChange={(event) =>
@@ -491,8 +471,7 @@ export const AdminCreateSessionPage = () => {
                 </AppTextField>
               </Box>
               <Box>
-                <FieldLabel>Сотрудник (необязательно)</FieldLabel>
-                <AppTextField
+                <AppTextField label="Сотрудник (необязательно)"
                   select
                   value={form.staffId}
                   onChange={(event) =>
@@ -516,8 +495,7 @@ export const AdminCreateSessionPage = () => {
 
               {/* Строка 4: поле мест + кнопка сохранения */}
               <Box>
-                <FieldLabel>Количество мест</FieldLabel>
-                <AppTextField
+                <AppTextField label="Количество мест"
                   type="number"
                   value={form.capacity}
                   onChange={(event) =>

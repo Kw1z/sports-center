@@ -104,12 +104,6 @@ export const RegisterForm = () => {
     },
   };
 
-  const fieldLabelStyles = {
-    fontSize: 14,
-    fontWeight: 600,
-    color: "#0A2456",
-    mb: 1.5,
-  };
 
   return (
     <Box component="form" onSubmit={handleSubmit} sx={{ width: "100%" }}>
@@ -138,8 +132,8 @@ export const RegisterForm = () => {
 
       <Stack spacing={3}>
         <Box>
-          <Typography sx={fieldLabelStyles}>Имя и фамилия</Typography>
           <AppTextField
+            label="Имя и фамилия"
             placeholder="Как к вам обращаться?"
             name="name"
             value={formData.name}
@@ -153,8 +147,8 @@ export const RegisterForm = () => {
         </Box>
 
         <Box>
-          <Typography sx={fieldLabelStyles}>Электронная почта</Typography>
           <AppTextField
+            label="Электронная почта"
             placeholder="example@mail.ru"
             name="email"
             type="email"
@@ -169,8 +163,8 @@ export const RegisterForm = () => {
         </Box>
 
         <Box>
-          <Typography sx={fieldLabelStyles}>Пароль</Typography>
           <AppTextField
+            label="Пароль"
             placeholder="Не менее 8 символов"
             name="password"
             type="password"
@@ -185,8 +179,8 @@ export const RegisterForm = () => {
         </Box>
 
         <Box>
-          <Typography sx={fieldLabelStyles}>Повторите пароль</Typography>
           <AppTextField
+            label="Повторите пароль"
             placeholder="Введите пароль ещё раз"
             name="confirmPassword"
             type="password"
@@ -223,7 +217,7 @@ export const RegisterForm = () => {
             }}
           />
         }
-        label="Согласен(на) с условиями использования"
+        label={<span>Согласен(на) с <a href="/terms" target="_blank" rel="noopener noreferrer">условиями использования</a></span>}
       />
 
       {error && (

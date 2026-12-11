@@ -1,150 +1,101 @@
 # BluePulse
 
-Веб-приложение спортивного центра: тренеры, расписание, запись на занятия и личные кабинеты.
+Спортивный центр: React + TypeScript, FastAPI + SQLAlchemy, PostgreSQL 17 в Docker. Команды ниже предназначены для Windows PowerShell из корня проекта.
 
-**Стек:** React + TypeScript, FastAPI + SQLAlchemy, PostgreSQL 17 (Docker).
+## Требования
 
-> Все команды ниже — для **Windows PowerShell**. Выполняйте их из корня проекта, если не указано иное.
+Python 3.14, Node.js 24 или новее (проверено на 26), npm, Git и Docker Desktop. Сайт: http://127.0.0.1:5173, Swagger: http://127.0.0.1:8000/docs.
 
-## 1. Что нужно
-
-- [GitHub-репозиторий](https://github.com/Kw1z/sports-center) и SourceTree
-- Docker Desktop
-- Python 3.14
-- Node.js + npm
-
-## 2. Первый запуск
-
-**1.** Скачайте ветку `main` через SourceTree и откройте папку проекта в PowerShell.
-
-**2.** Создайте настройки (если файлов ещё нет):
+## Первый запуск
 
 ```powershell
 if (!(Test-Path .env)) { Copy-Item .env.example .env }
 if (!(Test-Path backend/.env)) { Copy-Item backend/.env.example backend/.env }
 ```
 
-Заполните файлы своими значениями:
+Заполните локальные файлы. В корневом `.env` находятся `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` владельца PostgreSQL. В `backend/.env` задайте `DB_HOST=127.0.0.1`, `DB_PORT=5432`, `DB_NAME=sports_center`, `DB_USER=bluepulse_app` и **отдельный** `DB_PASSWORD`, отличающийся от `POSTGRES_PASSWORD`. `JWT_SECRET_KEY` — случайная строка минимум 64 символа. `DEMO_CLIENT_PASSWORD`, `DEMO_ADMIN_PASSWORD`, `DEMO_STAFF_PASSWORD` задаются локально, минимум 12 символов. Не добавляйте `.env` в Git.
 
-**`.env`** — настройки Docker:
-
-```dotenv
-POSTGRES_USER=sport_app
-POSTGRES_PASSWORD=ВАШ_ПАРОЛЬ_БАЗЫ
-POSTGRES_DB=sports_center
-```
-
-**`backend/.env`** — настройки приложения:
-
-```dotenv
-DB_HOST=127.0.0.1
-DB_PORT=5432
-DB_NAME=sports_center
-DB_USER=sport_app
-DB_PASSWORD=ВАШ_ПАРОЛЬ_БАЗЫ
-JWT_SECRET_KEY=ВАШ_СЛУЧАЙНЫЙ_СЕКРЕТ
-DEMO_CLIENT_PASSWORD=ВАШ_ТЕСТОВЫЙ_ПАРОЛЬ
-DEMO_ADMIN_PASSWORD=ВАШ_ТЕСТОВЫЙ_ПАРОЛЬ
-DEMO_STAFF_PASSWORD=ВАШ_ТЕСТОВЫЙ_ПАРОЛЬ
-```
-
-`DB_PASSWORD` должен совпадать с `POSTGRES_PASSWORD`. Для `JWT_SECRET_KEY` создайте случайную строку длиной не менее 64 символов. Тестовые пароли — не менее 12 символов.
-
-Получить секрет можно командой:
-
-```powershell
-py -3.14 -c "import secrets; print(secrets.token_urlsafe(64))"
-```
-
-**3.** Запустите Docker Desktop и базу:
+Новая БД:
 
 ```powershell
 docker compose up -d db
+py -3.14 -m venv backend/.venv
+& backend/.venv/Scripts/python.exe -m pip install -r backend/requirements.txt
+& backend/.venv/Scripts/python.exe backend/provision_db.py
+'YES' | & backend/.venv/Scripts/python.exe backend/seed_demo_all.py
+npm --prefix frontend ci
 ```
 
-**4.** Установите Backend и создайте демонстрационные записи:
+Перед seed проверьте показанный адрес БД; при сомнениях запустите `seed_demo_all.py` без передачи `YES` и подтвердите адрес вручную. Seed добавляет недостающие демонстрационные записи.
+
+Если порт 5432 занят чужой БД, не останавливайте её: задайте свободный `POSTGRES_HOST_PORT` в корневом `.env` и такой же `DB_PORT` в `backend/.env`. Используйте свой compose-проект. Уже созданный volume не переименовывайте и не удаляйте.
+
+## Обновление существующей установки
+
+1. Остановите только backend BluePulse. Сохраните резервную копию БД. Не выполняйте `down -v` и не импортируйте `schema.sql` поверх существующих таблиц.
+2. Используйте тот же compose-проект/volume, что раньше. Измените в `backend/.env` рабочую роль на `DB_USER=bluepulse_app` и задайте отдельный `DB_PASSWORD`. Пароль владельца в корневом `.env` сохраняется.
+3. Установите зависимости и примените обновление:
 
 ```powershell
-cd backend
-py -3.14 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe seed_demo_all.py
+git fetch origin
+git switch fix/full-audit
+git pull --ff-only origin fix/full-audit
+& backend/.venv/Scripts/python.exe -m pip install -r backend/requirements.txt
+& backend/.venv/Scripts/python.exe backend/provision_db.py
+npm --prefix frontend ci
 ```
 
-Проверьте показанный адрес базы. Если он верный, введите `YES`.
+`provision_db.py` использует владельца из корневого `.env` для миграций, затем создаёт/настраивает ограниченную роль. Для нестандартного владельца используйте локальные `DB_MIGRATION_USER` и `DB_MIGRATION_PASSWORD`. Скрипт обновляет пароль уже существующей рабочей роли до настроенного `DB_PASSWORD`; backend нужно перезапустить после завершения. Имена ролей владельца и приложения должны отличаться.
 
-**5.** Установите зависимости Frontend (в новом PowerShell из корня проекта):
+Применяются миграции 001–003, их контрольные суммы записываются в `schema_migrations`. Проверен upgrade исходной заполненной схемы без изменения данных. При несовместимых старых данных миграция откатится; это требует отдельного анализа, не удаления данных. Старые JWT после обновления требуют повторного входа.
+
+На компьютере, где исходная БД уже существует как `sports_center_db_starter-db-1`, используйте `docker start sports_center_db_starter-db-1` вместо создания нового контейнера на 5432. Это сохраняет существующий volume.
+
+## Запуск приложения
+
+В одном терминале:
 
 ```powershell
-cd frontend
-npm install
+Set-Location C:/Projects/sport-center/backend
+& .venv/Scripts/python.exe -m uvicorn main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-Далее запускайте проект по разделу 3.
-
-## 3. Запуск проекта
-
-Откройте **три терминала PowerShell**:
-
-**PostgreSQL** — из корня проекта:
+Во втором:
 
 ```powershell
-docker compose up -d db
+Set-Location C:/Projects/sport-center/frontend
+npm run dev -- --host 127.0.0.1 --port 5173
 ```
 
-**Backend** — из корня проекта:
+Backend проверяет, что роль не является superuser/CREATEDB/CREATEROLE и схема обновлена. Рабочие API не используют владельца БД.
+
+## Проверки
 
 ```powershell
-cd backend
-.\.venv\Scripts\python.exe -m uvicorn main:app --reload
+npm --prefix frontend test
+npm --prefix frontend run build
+npm --prefix frontend run lint
+npm --prefix frontend audit
+& backend/.venv/Scripts/python.exe -m pip check
 ```
 
-**Frontend** — из корня проекта:
+Для интеграционных и браузерных тестов сначала запустите **отдельные** БД/backend/frontend. Пример для тестового backend на 18000 и frontend на 15173:
 
 ```powershell
-cd frontend
-npm run dev
+$env:BLUEPULSE_ISOLATED_TESTS='1'
+$env:BLUEPULSE_TEST_BASE='http://127.0.0.1:18000'
+& backend/.venv/Scripts/python.exe -m unittest discover -s backend/tests -v
+$env:BLUEPULSE_E2E_URL='http://127.0.0.1:15173'
+Push-Location frontend
+npx playwright install chromium
+npm run test:e2e
+Pop-Location
 ```
 
-- **Сайт:** http://127.0.0.1:5173/
-- **Документация API:** http://127.0.0.1:8000/docs
+Эти интеграционные тесты создают записи и предназначены только для выделенного окружения. `BLUEPULSE_E2E_URL` не должен указывать на пользовательскую установку. Пароль демонстрационного администратора берётся из локального `.env` или переменной окружения и не выводится.
 
-## 4. Обновление уже существующей базы
+## Ограничения и документы
 
-После `Pull` ветки `main` в SourceTree новые SQL-файлы **не применяются автоматически** к заполненной базе. Чтобы обновить расписание и стандартные фото тренеров, выполните из корня проекта:
+Демонстрационный seed содержит расписание до **31 декабря 2026 года**; новые занятия на 2027 год и далее создаёт администратор. Временная зона клубных KPI — `CLUB_TIMEZONE`, по умолчанию `Europe/Moscow`. Лимиты входа хранятся в PostgreSQL, значения по умолчанию описаны в backend/README.md.
 
-```powershell
-# Используйте тот же Docker Compose-проект, что и при создании базы.
-docker compose up -d db
-$db = docker compose ps -q db
-if (-not $db) { throw "Контейнер PostgreSQL не найден" }
-$dbUser = (docker exec $db printenv POSTGRES_USER).Trim()
-$dbName = (docker exec $db printenv POSTGRES_DB).Trim()
-
-# Расписание до 31 декабря 2026 года.
-docker cp ".\database\seed_sessions.sql" "${db}:/tmp/seed_sessions.sql"
-docker exec $db psql -U $dbUser -d $dbName -v ON_ERROR_STOP=1 --single-transaction -f /tmp/seed_sessions.sql
-
-# Стандартные фото: не заменяем фотографии, загруженные через админку.
-docker exec $db psql -U $dbUser -d $dbName -v ON_ERROR_STOP=1 -c "UPDATE public.staff SET photo_url = '/static/trainers/' || code || '.webp' WHERE code IN ('anna_smirnova', 'maxim_volkov', 'ekaterina_orlova', 'dmitry_kuznetsov', 'maria_sokolova', 'olga_petrova') AND (photo_url IS NULL OR photo_url LIKE '/static/trainers/%');"
-```
-
-Для недостающих демонстрационных клиентов и бронирований (в том же PowerShell):
-
-```powershell
-$portMatch = [regex]::Match((docker compose port db 5432), ':(\d+)$')
-if (-not $portMatch.Success) { throw "Порт PostgreSQL не найден" }
-$env:DB_HOST = "127.0.0.1"
-$env:DB_PORT = $portMatch.Groups[1].Value
-cd backend
-.\.venv\Scripts\python.exe seed_demo_all.py
-```
-
-Проверьте адрес базы перед вводом `YES`. Скрипт добавляет недостающие данные, не удаляя существующие бронирования.
-
-**Важно:**
-
-- Расписание в текущей версии рассчитано **до 31 декабря 2026 года**, а не на все будущие годы.
-- Новая пустая база получает 6 услуг, 6 залов, 6 тренеров с фотографиями и расписание автоматически. Демонстрационные аккаунты и бронирования создаются скриптом `seed_demo_all.py`.
-- Локальные PostgreSQL на разных компьютерах **не синхронизируются через GitHub**.
-- **Не выполняйте `docker compose down -v`**: так можно удалить данные базы. Не добавляйте `.env` и пароли в Git.
+Отчёт об исправлениях: [BLUEPULSE_FIX_REPORT.md](BLUEPULSE_FIX_REPORT.md). Исходный локальный аудит и временные доказательства не являются частью приложения. Реальные секреты, загруженные фото, `node_modules`, `.venv` и локальные test-results не коммитятся.

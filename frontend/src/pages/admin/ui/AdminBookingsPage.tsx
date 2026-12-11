@@ -1,3 +1,4 @@
+import { csvCell } from "../../../shared/lib/csv";
 import { useEffect, useMemo, useState } from "react";
 import {
   Box,
@@ -194,7 +195,7 @@ export const AdminBookingsPage = () => {
       [header, ...rows]
         .map((row) =>
           row
-            .map((cell) => `"${cell.replace(/"/g, '""')}"`)
+            .map(csvCell)
             .join(";")
         )
         .join("\n");

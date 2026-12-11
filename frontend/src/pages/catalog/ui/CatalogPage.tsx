@@ -34,16 +34,6 @@ const filters: {
 const getServiceCategory = (
   service: Service,
 ): "group" | "individual" | "other" => {
-  const text = `${service.name} ${service.code}`.toLowerCase();
-
-  if (/йога|yoga|пилатес|pilates|сайкл|cycling|cycle|spin|растяж|stretch/.test(text)) {
-    return "group";
-  }
-
-  if (/массаж|massage|диагност|diagnos/.test(text)) {
-    return "individual";
-  }
-
   if (service.booking_type === "group") {
     return "group";
   }

@@ -1,3 +1,4 @@
+from validation import IntId, BigId
 from datetime import datetime, timezone
 from fastapi import APIRouter, HTTPException, Depends
 from sqlalchemy import select
@@ -40,7 +41,7 @@ def get_sessions(
     response_model=SessionResponse
 )
 def get_session(
-    session_id: int,
+    session_id: BigId,
     db: Session = Depends(get_db)
 ):
     row = db.execute(

@@ -3,7 +3,7 @@ import { useContext } from "react";
 import { Box, Button, Container, Typography } from "@mui/material";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 
-import { AuthContext } from "../../../features/authorization/model/AuthProvider";
+import { AuthContext } from "../../../features/authorization/model/AuthContext";
 
 const baseNavItems = [
   { label: "Главная", path: "/" },
@@ -18,11 +18,12 @@ export const Header = () => {
 
   // Роль сотрудника: рабочий раздел вместо клиентских записей
   const isStaff = auth?.user?.role === "staff";
+  const isAdmin = auth?.user?.role === "admin";
 
   const navItems = [
     ...baseNavItems,
-    isStaff
-      ? { label: "Моё расписание", path: "/my-schedule" }
+    isAdmin ? { label: "Панель администратора", path: "/admin" } : isStaff
+      ? { label: "Кабинет тренера", path: "/staff" }
       : { label: "Мои записи", path: "/bookings" },
   ];
 
@@ -108,9 +109,13 @@ export const Header = () => {
               end={item.path === "/"}
               sx={{
                 textDecoration: "none",
+                bgcolor: item.path === "/admin" || item.path === "/staff" ? "#EAF3FF" : undefined,
+                borderRadius: 2,
+                px: item.path === "/admin" || item.path === "/staff" ? 1.5 : 0,
+                py: item.path === "/admin" || item.path === "/staff" ? 1 : 0,
                 fontSize: 15,
                 fontWeight: 600,
-                color: "#0A2456",
+                color: item.path === "/admin" || item.path === "/staff" ? "primary.main" : "#0A2456",
                 transition: "color 0.2s ease",
                 "&:hover": {
                   color: "primary.main",

@@ -1,3 +1,5 @@
+import { ActionMenu } from "../../../shared/ui/ActionMenu";
+import { useNow } from "../../../shared/lib/useNow";
 import { useEffect, useState } from "react";
 import {
   Box,
@@ -37,7 +39,7 @@ const formatDateTime = (iso: string) => {
   return `${day}.${month} · ${hours}:${minutes}`;
 };
 
-// ISO -> значение для <input type="datetime-local">
+// ISO -> значение для input datetime-local.
 const toLocalInput = (iso: string) => {
   const date = new Date(iso);
 
@@ -54,6 +56,7 @@ const toLocalInput = (iso: string) => {
 
 // Экран «Сеансы и записи»
 export const AdminSessionsPage = () => {
+  const now = useNow();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -193,7 +196,7 @@ export const AdminSessionsPage = () => {
         return;
       }
 
-      if (start.getTime() <= Date.now()) {
+      if (start.getTime() <= now) {
         setEditError("Начало занятия должно быть в будущем");
         return;
       }
@@ -271,7 +274,7 @@ export const AdminSessionsPage = () => {
 
   // Кнопка «Изменить»: активна только для будущих сеансов
   const isStarted = (session: AdminSession) =>
-    new Date(session.starts_at).getTime() <= Date.now();
+    new Date(session.starts_at).getTime() <= now;
 
   const isLocked = (session: AdminSession) =>
     session.status === "cancelled" || session.status === "completed";
@@ -516,45 +519,11 @@ export const AdminSessionsPage = () => {
                 <Typography sx={{ color: "#6B819E", fontSize: 15 }}>
                   {bookedBySession.get(session.id) ?? 0} / {session.capacity}
                 </Typography>
-                <Box sx={{ display: "flex", gap: 1.5, flexWrap: "wrap" }}>
-                  <Button
-                    onClick={() => openEditDialog(session)}
-                    disabled={isStarted(session) || isLocked(session)}
-                    title={
-                      isStarted(session)
-                        ? "Начавшиеся сеансы изменить нельзя"
-                        : undefined
-                    }
-                    sx={{
-                      color: "#176BFF",
-                      fontSize: 15,
-                      fontWeight: 600,
-                      textTransform: "none",
-                      px: 0,
-                      minWidth: 0,
-                    }}
-                  >
-                    Изменить
-                  </Button>
-
-                  {!isLocked(session) && (
-                    <Button
-                      onClick={() => {
-                        setCancelError("");
-                        setCancelTarget(session);
-                      }}
-                      sx={{
-                        color: "#B04A4A",
-                        fontSize: 15,
-                        fontWeight: 600,
-                        textTransform: "none",
-                        px: 0,
-                        minWidth: 0,
-                      }}
-                    >
-                      Отменить
-                    </Button>
-                  )}
+                <Box sx={{display:'flex',alignItems:'center'}}>
+                  <ActionMenu label={`${session.service_name}, ${formatDateTime(session.starts_at)}`} items={[
+                    {label:'Изменить',icon:'edit',onSelect:()=>openEditDialog(session),disabled:isStarted(session)||isLocked(session)},
+                    ...(!isLocked(session)?[{label:'Отменить',icon:'cancel' as const,onSelect:()=>{setCancelError('');setCancelTarget(session);},danger:true}]:[]),
+                  ]} />
                 </Box>
               </Box>
             ))
@@ -657,6 +626,7 @@ export const AdminSessionsPage = () => {
                   </Typography>
 
                   <AppTextField
+                    label="Начало"
                     type="datetime-local"
                     value={editStart}
                     onChange={(event) => setEditStart(event.target.value)}
@@ -690,6 +660,7 @@ export const AdminSessionsPage = () => {
                   </Typography>
 
                   <AppTextField
+                    label="Вместимость"
                     type="number"
                     value={editCapacity}
                     onChange={(event) => setEditCapacity(event.target.value)}

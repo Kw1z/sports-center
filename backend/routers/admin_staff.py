@@ -1,10 +1,12 @@
+from media import remove_unused
+from validation import IntId, BigId
 from uuid import uuid4
 from datetime import datetime, timezone
 from fastapi import APIRouter, HTTPException, Depends, Query
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError, IntegrityError
 from sqlalchemy.orm import Session
-from models import User, Staff, Session as TrainingSession, StaffService
+from models import User, Staff, Service, Session as TrainingSession, StaffService
 from schemas import StaffResponse, StaffCreate, StaffUpdate, StaffStatusUpdate
 from dependencies import get_db, get_current_admin
 
@@ -18,7 +20,7 @@ router = APIRouter()
     response_model=list[StaffResponse]
 )
 def get_admin_staff(
-    service_id: int | None = Query(default=None, gt=0),
+    service_id: int | None = Query(default=None, gt=0, le=2**31-1),
     admin: User = Depends(get_current_admin),
     db: Session = Depends(get_db)
 ):
@@ -29,7 +31,13 @@ def get_admin_staff(
             Staff.is_active.is_(True),
         )
 
-    return db.scalars(query.order_by(Staff.id)).all()
+    employees = db.scalars(query.order_by(Staff.id)).all()
+    links = db.execute(select(StaffService.staff_id, StaffService.service_id)).all()
+    by_staff = {}
+    for employee_id, assigned_id in links:
+        by_staff.setdefault(employee_id, []).append(assigned_id)
+    return [StaffResponse.model_validate(employee).model_copy(update={"service_ids": by_staff.get(employee.id, [])})
+            for employee in employees]
 
 
 def ensure_trainer_code(employee: Staff):
@@ -123,7 +131,7 @@ def create_admin_staff(
     response_model=StaffResponse
 )
 def update_admin_staff(
-    staff_id: int,
+    staff_id: IntId,
     data: StaffUpdate,
     admin: User = Depends(get_current_admin),
     db: Session = Depends(get_db)
@@ -141,6 +149,7 @@ def update_admin_staff(
             detail="Сотрудник не найден"
         )
 
+    db.autoflush = False
     # 2. Проверяем имя и должность
     new_name = data.display_name.strip()
     new_position = data.position.strip()
@@ -189,6 +198,30 @@ def update_admin_staff(
 
     ensure_trainer_code(employee)
 
+    if data.is_active is None and "is_active" in data.model_fields_set:
+        raise HTTPException(422, "Активность не может быть null")
+    if data.is_active is False and db.scalar(select(TrainingSession.id).where(
+        TrainingSession.staff_id == staff_id, TrainingSession.ends_at > datetime.now(timezone.utc),
+        TrainingSession.status.in_(["draft", "open"])).limit(1)) is not None:
+        raise HTTPException(409, "У сотрудника есть предстоящие занятия")
+    if data.service_ids is not None:
+        desired = set(data.service_ids)
+        if len(desired) != len(data.service_ids) or any(type(i) is not int or not 0 < i <= 2**31-1 for i in desired):
+            raise HTTPException(422, "Некорректные назначения услуг")
+        current = set(db.scalars(select(StaffService.service_id).where(StaffService.staff_id == staff_id)))
+        for service_id in desired - current:
+            service = db.get(Service, service_id)
+            if service is None or not service.is_active or not (data.is_active if data.is_active is not None else employee.is_active):
+                raise HTTPException(409, "Нельзя назначить недоступную услугу или неактивного сотрудника")
+            db.add(StaffService(staff_id=staff_id, service_id=service_id))
+        for service_id in current - desired:
+            if db.scalar(select(TrainingSession.id).where(TrainingSession.staff_id == staff_id,
+                         TrainingSession.service_id == service_id).limit(1)) is not None:
+                raise HTTPException(409, "Назначение используется в занятиях")
+            db.delete(db.get(StaffService, (staff_id, service_id)))
+    if data.is_active is not None:
+        employee.is_active = data.is_active
+
     # 6. Сохраняем изменения в PostgreSQL
     try:
         db.commit()
@@ -208,7 +241,8 @@ def update_admin_staff(
             detail="Не удалось изменить данные сотрудника"
         ) from exc
 
-    return employee
+    assigned = list(db.scalars(select(StaffService.service_id).where(StaffService.staff_id == staff_id)))
+    return StaffResponse.model_validate(employee).model_copy(update={"service_ids": assigned})
 
 
 # Включение и отключение сотрудника администратором
@@ -217,7 +251,7 @@ def update_admin_staff(
     response_model=StaffResponse
 )
 def update_admin_staff_status(
-    staff_id: int,
+    staff_id: IntId,
     data: StaffStatusUpdate,
     admin: User = Depends(get_current_admin),
     db: Session = Depends(get_db)
@@ -282,7 +316,7 @@ def update_admin_staff_status(
     status_code=204
 )
 def delete_admin_staff(
-    staff_id: int,
+    staff_id: IntId,
     admin: User = Depends(get_current_admin),
     db: Session = Depends(get_db)
 ):
@@ -333,6 +367,7 @@ def delete_admin_staff(
         )
 
     # 5. Удаляем сотрудника
+    old_image_url = employee.photo_url
     db.delete(employee)
 
     try:
@@ -350,4 +385,5 @@ def delete_admin_staff(
             detail="Не удалось удалить сотрудника"
         )
 
+    remove_unused(db, old_image_url)
     return None

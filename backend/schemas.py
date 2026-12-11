@@ -1,12 +1,29 @@
+import re
 from decimal import Decimal
 from pydantic import (
     BaseModel, ConfigDict, EmailStr, Field, StringConstraints,
-    computed_field,
+    computed_field, BeforeValidator,
 )
 from datetime import datetime
 from typing import Annotated, Literal
 
 
+def normalize_phone(value):
+    if value is None or value == "":
+        return None
+    if not isinstance(value, str):
+        raise ValueError("Введите корректный номер телефона")
+    value = value.strip()
+    if not value:
+        return None
+    if not re.fullmatch(r"\+?[0-9()\s-]{7,20}", value) or not 7 <= sum(c.isdigit() for c in value) <= 15:
+        raise ValueError("Введите корректный номер телефона")
+    return value
+
+
+Phone = Annotated[str | None, BeforeValidator(normalize_phone)]
+StaffName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=120)]
+StaffPosition = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]
 FullName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=120)]
 
 
@@ -14,7 +31,7 @@ class UserRegister(BaseModel):
     full_name: FullName
     email: EmailStr
     password: str = Field(min_length=8, max_length=128)
-    phone: str | None = Field(default=None, max_length=20)
+    phone: Phone = None
 
 
 class UserResponse(BaseModel):
@@ -35,15 +52,12 @@ class UserMeResponse(UserResponse):
 class UserProfileUpdate(BaseModel):
     full_name: FullName | None = None
     email: EmailStr | None = None
-    phone: str | None = Field(
-        default=None,
-        max_length=20
-    )
+    phone: Phone = None
 
 
 class UserLogin(BaseModel):
     email: EmailStr
-    password: str = Field(min_length=1)
+    password: str = Field(min_length=1, max_length=128)
 
 
 # Данные для смены собственного пароля
@@ -62,6 +76,7 @@ class TokenResponse(BaseModel):
 
 class ServiceResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
+    image_url: str | None = None
 
     id: int
     code: str
@@ -76,6 +91,8 @@ class ServiceResponse(BaseModel):
 
 
 class SessionResponse(BaseModel):
+    service_image_url: str | None = None
+    staff_photo_url: str | None = None
     id: int
     service_id: int
     service_name: str
@@ -96,7 +113,7 @@ class SessionResponse(BaseModel):
 
 
 class BookingCreate(BaseModel):
-    session_id: int = Field(gt=0)
+    session_id: int = Field(gt=0, le=2**63-1)
 
 
 class BookingResponse(BaseModel):
@@ -114,6 +131,8 @@ class BookingResponse(BaseModel):
 
 
 class BookedSessionSummary(BaseModel):
+    service_image_url: str | None = None
+    staff_photo_url: str | None = None
     service_name: str
     room_name: str
     staff_name: str | None
@@ -231,6 +250,8 @@ class StaffResponse(BaseModel):
     is_active: bool
     photo_url: str | None
 
+    service_ids: list[int] = Field(default_factory=list)
+
     # Дополнительные данные для каталога тренеров
     code: str | None = None
     direction: str | None = None
@@ -246,14 +267,8 @@ class StaffResponse(BaseModel):
 
 # Данные для создания нового сотрудника
 class StaffCreate(BaseModel):
-    display_name: str = Field(
-        min_length=1,
-        max_length=100
-    )
-    position: str = Field(
-        min_length=1,
-        max_length=100
-    )
+    display_name: StaffName
+    position: StaffPosition
 
     # Данные для публичной страницы тренеров
     code: str | None = Field(
@@ -291,14 +306,10 @@ class StaffAccountCreate(BaseModel):
 
 # Данные для редактирования сотрудника
 class StaffUpdate(BaseModel):
-    display_name: str = Field(
-        min_length=1,
-        max_length=100
-    )
-    position: str = Field(
-        min_length=1,
-        max_length=100
-    )
+    is_active: bool | None = None
+    service_ids: list[int] | None = None
+    display_name: StaffName
+    position: StaffPosition
 
     # Данные для публичной страницы тренеров
     code: str | None = Field(
@@ -325,7 +336,7 @@ class StaffUpdate(BaseModel):
 
 # Назначение услуги сотруднику
 class StaffServiceAssign(BaseModel):
-    service_id: int = Field(gt=0)
+    service_id: int = Field(gt=0, le=2**31-1)
 
 
 # Изменение активности сотрудника
@@ -344,3 +355,9 @@ class TrainerResponse(BaseModel):
     experience_years: int
     description: str
     photo_url: str | None
+
+
+class RoomUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=80)
+    max_capacity: int | None = Field(default=None, ge=1, le=1000)
+    is_active: bool | None = None

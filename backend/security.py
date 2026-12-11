@@ -42,7 +42,7 @@ def verify_password(
 
 
 # Создание JWT-токена
-def create_access_token(user_id: int) -> str:
+def create_access_token(user_id: int, token_version: int = 0) -> str:
     expires_at = datetime.now(
         timezone.utc
     ) + timedelta(
@@ -51,6 +51,7 @@ def create_access_token(user_id: int) -> str:
 
     payload = {
         "sub": str(user_id),
+        "ver": token_version,
         "exp": expires_at,
     }
 
@@ -67,5 +68,5 @@ def decode_access_token(token: str) -> dict:
         token,
         JWT_SECRET_KEY,
         algorithms=[JWT_ALGORITHM],
-        options={"require": ["sub", "exp"]},
+        options={"require": ["sub", "exp", "ver"]},
     )

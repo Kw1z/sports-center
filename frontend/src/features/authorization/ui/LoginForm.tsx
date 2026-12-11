@@ -6,7 +6,7 @@ import { Box, Stack, Typography } from "@mui/material";
 import { AppTextField } from "../../../shared/ui/AppTextField";
 import { AppButton } from "../../../shared/ui/AppButton";
 import { authApi } from "../../../shared/api/auth";
-import { AuthContext } from "../model/AuthProvider";
+import { AuthContext } from "../model/AuthContext";
 
 export const LoginForm = () => {
   const navigate = useNavigate();
@@ -57,7 +57,7 @@ export const LoginForm = () => {
       // Администратора отправляем в панель управления,
       // остальных — назад на запрошенную страницу или на главную.
       navigate(
-        user.role === "admin" ? "/admin" : from ?? "/",
+        user.role === "admin" ? "/admin" : user.role === "staff" ? "/staff/schedule" : from ?? "/",
         { replace: true }
       );
     } catch (err) {
@@ -91,12 +91,6 @@ export const LoginForm = () => {
     },
   };
 
-  const fieldLabelStyles = {
-    fontSize: 14,
-    fontWeight: 600,
-    color: "#0A2456",
-    mb: 1.5,
-  };
 
   return (
     <Box component="form" onSubmit={handleSubmit} sx={{ width: "100%" }}>
@@ -138,11 +132,8 @@ export const LoginForm = () => {
 
       <Stack spacing={3}>
         <Box>
-          <Typography sx={fieldLabelStyles}>
-            Электронная почта
-          </Typography>
-
           <AppTextField
+            label="Электронная почта"
             placeholder="example@mail.ru"
             name="email"
             type="email"
@@ -157,11 +148,8 @@ export const LoginForm = () => {
         </Box>
 
         <Box>
-          <Typography sx={fieldLabelStyles}>
-            Пароль
-          </Typography>
-
           <AppTextField
+            label="Пароль"
             placeholder="Введите пароль"
             name="password"
             type="password"

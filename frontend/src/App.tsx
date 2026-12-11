@@ -1,29 +1,43 @@
-import { BrowserRouter, Route, Routes, Navigate } from "react-router-dom";
+import { lazy, Suspense } from "react";
+import { CircularProgress, Box } from "@mui/material";
+import { BrowserRouter, Route, Routes, Navigate, useLocation } from "react-router-dom";
 
-import { HomePage } from "./pages/home/ui/HomePage";
-import { AboutPage } from "./pages/about/ui/AboutPage";
-import { SchedulePage } from "./pages/schedule/ui/SchedulePage";
-import { LoginPage } from "./pages/authorization/ui/LoginPage";
-import { RegisterPage } from "./pages/authorization/ui/RegisterPage";
+const HomePage = lazy(() => import("./pages/home/ui/HomePage").then(module => ({ default: module.HomePage })));
+const AboutPage = lazy(() => import("./pages/about/ui/AboutPage").then(module => ({ default: module.AboutPage })));
+const SchedulePage = lazy(() => import("./pages/schedule/ui/SchedulePage").then(module => ({ default: module.SchedulePage })));
+const LoginPage = lazy(() => import("./pages/authorization/ui/LoginPage").then(module => ({ default: module.LoginPage })));
+const RegisterPage = lazy(() => import("./pages/authorization/ui/RegisterPage").then(module => ({ default: module.RegisterPage })));
 import { ProtectedRoute } from "./features/authorization/ui/ProtectedRoute";
-import { BookingsPage } from "./pages/bookings/ui/BookingsPage";
-import { CatalogPage } from "./pages/catalog/ui/CatalogPage";
-import { TrainersPage } from "./pages/trainers/ui/TrainersPage";
-import { AdminLayout } from "./pages/admin/ui/AdminLayout";
-import { AdminOverviewPage } from "./pages/admin/ui/AdminOverviewPage";
-import { AdminSessionsPage } from "./pages/admin/ui/AdminSessionsPage";
-import { AdminCreateSessionPage } from "./pages/admin/ui/AdminCreateSessionPage";
-import { AdminServicesPage } from "./pages/admin/ui/AdminServicesPage";
-import { AdminStaffPage } from "./pages/admin/ui/AdminStaffPage";
-import { AdminRoomsPage } from "./pages/admin/ui/AdminRoomsPage";
-import { AdminBookingsPage } from "./pages/admin/ui/AdminBookingsPage";
-import { AdminUsersPage } from "./pages/admin/ui/AdminUsersPage";
-import { StaffSchedulePage } from "./pages/staff-schedule/ui/StaffSchedulePage";
+const BookingsPage = lazy(() => import("./pages/bookings/ui/BookingsPage").then(module => ({ default: module.BookingsPage })));
+const CatalogPage = lazy(() => import("./pages/catalog/ui/CatalogPage").then(module => ({ default: module.CatalogPage })));
+const TrainersPage = lazy(() => import("./pages/trainers/ui/TrainersPage").then(module => ({ default: module.TrainersPage })));
+const AdminLayout = lazy(() => import("./pages/admin/ui/AdminLayout").then(module => ({ default: module.AdminLayout })));
+const AdminOverviewPage = lazy(() => import("./pages/admin/ui/AdminOverviewPage").then(module => ({ default: module.AdminOverviewPage })));
+const AdminSessionsPage = lazy(() => import("./pages/admin/ui/AdminSessionsPage").then(module => ({ default: module.AdminSessionsPage })));
+const AdminCreateSessionPage = lazy(() => import("./pages/admin/ui/AdminCreateSessionPage").then(module => ({ default: module.AdminCreateSessionPage })));
+const AdminServicesPage = lazy(() => import("./pages/admin/ui/AdminServicesPage").then(module => ({ default: module.AdminServicesPage })));
+const AdminStaffPage = lazy(() => import("./pages/admin/ui/AdminStaffPage").then(module => ({ default: module.AdminStaffPage })));
+const AdminRoomsPage = lazy(() => import("./pages/admin/ui/AdminRoomsPage").then(module => ({ default: module.AdminRoomsPage })));
+const AdminBookingsPage = lazy(() => import("./pages/admin/ui/AdminBookingsPage").then(module => ({ default: module.AdminBookingsPage })));
+const AdminUsersPage = lazy(() => import("./pages/admin/ui/AdminUsersPage").then(module => ({ default: module.AdminUsersPage })));
+const StaffLayout = lazy(() => import('./pages/staff/ui/StaffPortal').then(m => ({ default: m.StaffLayout })));
+const StaffSchedule = lazy(() => import('./pages/staff/ui/StaffPortal').then(m => ({ default: m.StaffSchedule })));
+const StaffProfilePage = lazy(() => import('./pages/staff/ui/StaffPortal').then(m => ({ default: m.StaffProfilePage })));
+const StaffSettings = lazy(() => import('./pages/staff/ui/StaffPortal').then(m => ({ default: m.StaffSettings })));
+
+const TermsPage = lazy(() => import("./pages/terms/ui/TermsPage").then(module => ({ default: module.TermsPage })));
+
+function StaffScheduleRedirect() {
+  const location = useLocation();
+  return <Navigate to={`/staff/schedule${location.search}`} replace />;
+}
 
 function App() {
   return (
     <BrowserRouter>
+      <Suspense fallback={<Box sx={{p:4}}><CircularProgress aria-label="Загрузка страницы" /></Box>}>
       <Routes>
+        <Route path="/terms" element={<TermsPage />} />
         {/* Главная страница */}
         <Route path="/" element={<HomePage />} />
 
@@ -47,11 +61,20 @@ function App() {
           path="/my-schedule"
           element={
             <ProtectedRoute role="staff">
-              <StaffSchedulePage />
+              <Navigate to="/staff/schedule" replace />
             </ProtectedRoute>
           }
         />
 
+        <Route path="/staff" element={<ProtectedRoute role="staff"><StaffLayout /></ProtectedRoute>}>
+          <Route index element={<Navigate to="/staff/schedule" replace />} />
+          <Route path="schedule" element={<StaffSchedule />} />
+          <Route path="lessons" element={<StaffScheduleRedirect />} />
+          <Route path="clients" element={<Navigate to="/staff/schedule" replace />} />
+          <Route path="statistics" element={<Navigate to="/staff/schedule" replace />} />
+          <Route path="profile" element={<StaffProfilePage />} />
+          <Route path="settings" element={<StaffSettings />} />
+        </Route>
         {/* Авторизация и регистрация */}
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<RegisterPage />} />
@@ -61,12 +84,7 @@ function App() {
           path="/profile"
           element={
             <ProtectedRoute>
-              <div style={{ padding: 40 }}>
-                <h1>Личный кабинет BluePulse</h1>
-                <p>
-                  Эта страница доступна только авторизованным пользователям.
-                </p>
-              </div>
+              <BookingsPage />
             </ProtectedRoute>
           }
         />
@@ -98,6 +116,7 @@ function App() {
         {/* Неизвестные маршруты */}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+      </Suspense>
     </BrowserRouter>
   );
 }

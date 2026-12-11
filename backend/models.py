@@ -56,12 +56,13 @@ class User(Base):
     full_name: Mapped[str] = mapped_column(String(120))
     email: Mapped[str] = mapped_column(String(254))
     password_hash: Mapped[str] = mapped_column(String(255))
+    token_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     phone: Mapped[str | None] = mapped_column(
         String(20), nullable=True
     )
     is_active: Mapped[bool] = mapped_column(Boolean)
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=False)
+        DateTime(timezone=True)
     )
 
     role: Mapped[Role] = relationship(
@@ -123,6 +124,7 @@ class Staff(Base):
 # 4. Услуги и цены
 class Service(Base):
     __tablename__ = "services"
+    image_url: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     id: Mapped[int] = mapped_column(
         Integer, primary_key=True

@@ -1,3 +1,4 @@
+from validation import IntId, BigId
 from datetime import datetime, timezone
 from fastapi import APIRouter, HTTPException, Depends
 from sqlalchemy import select, func
@@ -19,7 +20,7 @@ router = APIRouter()
     status_code=201
 )
 def create_admin_staff_account(
-    staff_id: int,
+    staff_id: IntId,
     data: StaffAccountCreate,
     admin: User = Depends(get_current_admin),
     db: Session = Depends(get_db)
