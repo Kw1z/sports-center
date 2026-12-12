@@ -1,3 +1,6 @@
+import {clubDayKey,clubInput,clubFromInput,clubFormat,clubTimeZone} from "../../../shared/lib/clubTime";
+import {LessonAttendanceDialog} from "../../../shared/ui/LessonAttendanceDialog";
+import {businessRequest} from "../../../shared/api/business";
 import { ActionMenu } from "../../../shared/ui/ActionMenu";
 import { useNow } from "../../../shared/lib/useNow";
 import { useEffect, useState } from "react";
@@ -10,6 +13,8 @@ import {
   DialogContent,
   DialogTitle,
   Typography,
+  MenuItem,
+  Alert,
 } from "@mui/material";
 import { useLocation, useNavigate } from "react-router-dom";
 
@@ -18,41 +23,16 @@ import { KpiCard } from "../../../shared/ui/KpiCard/KpiCard";
 import {
   adminApi,
   type AdminSession,
+  type AdminRoom,
+  type AdminStaff,
   type UpdateSessionData,
 } from "../../../shared/api/admin";
 
 const tableColumns = ["Услуга", "Дата и время", "Зал / специалист", "Места", "Действия"];
 
 // «ДД.ММ · ЧЧ:ММ» для колонки «Дата и время»
-const formatDateTime = (iso: string) => {
-  const date = new Date(iso);
-
-  if (Number.isNaN(date.getTime())) {
-    return iso;
-  }
-
-  const day = String(date.getDate()).padStart(2, "0");
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const hours = String(date.getHours()).padStart(2, "0");
-  const minutes = String(date.getMinutes()).padStart(2, "0");
-
-  return `${day}.${month} · ${hours}:${minutes}`;
-};
-
-// ISO -> значение для input datetime-local.
-const toLocalInput = (iso: string) => {
-  const date = new Date(iso);
-
-  if (Number.isNaN(date.getTime())) {
-    return "";
-  }
-
-  const pad = (value: number) => String(value).padStart(2, "0");
-
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(
-    date.getDate()
-  )}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
-};
+const formatDateTime=(iso:string)=>clubFormat(iso,{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+const toLocalInput=clubInput;
 
 // Экран «Сеансы и записи»
 export const AdminSessionsPage = () => {
@@ -64,6 +44,7 @@ export const AdminSessionsPage = () => {
   const message = (location.state as { message?: string } | null)?.message;
 
   const [sessions, setSessions] = useState<AdminSession[]>([]);
+  const [historySessions,setHistorySessions]=useState<Set<number>>(new Set());
   const [bookedBySession, setBookedBySession] = useState<Map<number, number>>(
     new Map()
   );
@@ -76,6 +57,11 @@ export const AdminSessionsPage = () => {
   const [editCapacity, setEditCapacity] = useState("");
   const [editError, setEditError] = useState("");
   const [isSavingEdit, setIsSavingEdit] = useState(false);
+  const [changing,setChanging]=useState(false);
+  const [editRoom,setEditRoom]=useState(0),[editStaff,setEditStaff]=useState<number|''>('');
+  const [rooms,setRooms]=useState<AdminRoom[]>([]),[staff,setStaff]=useState<AdminStaff[]>([]);
+  const [attendance,setAttendance]=useState<number|null>(()=>{const id=Number(new URLSearchParams(location.search).get('lesson'));return Number.isSafeInteger(id)&&id>0?id:null;}),[deleteTarget,setDeleteTarget]=useState<AdminSession|null>(null);
+
 
   // Диалог отмены
   const [cancelTarget, setCancelTarget] = useState<AdminSession | null>(null);
@@ -113,6 +99,7 @@ export const AdminSessionsPage = () => {
         });
 
         setSessions(sessionsData);
+        setHistorySessions(new Set(bookingsData.map(booking=>booking.session_id)));
         setBookedBySession(counts);
       } catch (err) {
         if (!cancelled) {
@@ -137,25 +124,34 @@ export const AdminSessionsPage = () => {
   }, []);
 
   // KPI по текущим данным
-  const todayIso = new Date().toISOString().slice(0, 10);
+  const todayIso = clubDayKey(now);
   const todaySessions = sessions.filter(
-    (session) => session.starts_at.slice(0, 10) === todayIso
+    (session) => clubDayKey(session.starts_at) === todayIso && ["open","completed"].includes(session.status)
   );
-  const freeSeats = sessions
-    .filter((session) => session.status !== "cancelled")
-    .reduce(
-      (sum, session) =>
-        sum +
-        Math.max(
-          0,
-          session.capacity - (bookedBySession.get(session.id) ?? 0)
-        ),
-      0
-    );
+  const freeSeats=sessions.filter(session=>clubDayKey(session.starts_at)===todayIso&&session.booking_available)
+    .reduce((sum,session)=>sum+(session.available_spots??0),0);
+  async function changeStatus(session:AdminSession,status:'draft'|'open') {
+    if(changing)return;
+    setChanging(true);
+    try {const updated=await adminApi.updateAdminSessionStatus(session.id,status);setSessions(rows=>rows.map(r=>r.id===updated.id?updated:r));setError('');}
+    catch(e){setError((e as Error).message);}
+    finally{setChanging(false);}
+  }
+  async function removeDraft() {
+    if(!deleteTarget||changing)return;
+    setChanging(true);
+    try {await businessRequest(`/admin/sessions/${deleteTarget.id}`,'DELETE');setSessions(rows=>rows.filter(r=>r.id!==deleteTarget.id));setDeleteTarget(null);setError('');}
+    catch(e){setError((e as Error).message);}
+    finally{setChanging(false);}
+  }
 
   // Открытие диалога редактирования
   const openEditDialog = (session: AdminSession) => {
     setEditSession(session);
+    setEditRoom(session.room_id);setEditStaff(session.staff_id??'');
+    void Promise.all([adminApi.getRooms(),adminApi.getStaff({serviceId:session.service_id})])
+      .then(([rs,ts])=>{setRooms(rs.filter(r=>r.is_active));setStaff(ts);})
+      .catch(e=>setEditError(e.message));
     setEditStart(toLocalInput(session.starts_at));
     setEditCapacity(String(session.capacity));
     setEditError("");
@@ -184,19 +180,22 @@ export const AdminSessionsPage = () => {
     }
 
     const payload: UpdateSessionData = {};
+    if(editRoom!==editSession.room_id)payload.room_id=editRoom;
+    if((editStaff||null)!==editSession.staff_id)payload.staff_id=editStaff||null;
 
     // Перенос времени недоступен для сеансов с бронированиями
     const canMoveTime = activeBookings === 0;
 
     if (canMoveTime && editStart !== toLocalInput(editSession.starts_at)) {
-      const start = new Date(editStart);
+      let start:Date;
+      try{start=clubFromInput(editStart);}catch(e){setEditError((e as Error).message);return;}
 
       if (Number.isNaN(start.getTime())) {
         setEditError("Проверьте дату и время начала");
         return;
       }
 
-      if (start.getTime() <= now) {
+      if (editSession.status!=="draft" && start.getTime() <= now) {
         setEditError("Начало занятия должно быть в будущем");
         return;
       }
@@ -263,6 +262,7 @@ export const AdminSessionsPage = () => {
         prev.map((session) => (session.id === updated.id ? updated : session))
       );
       setCancelTarget(null);
+      setBookedBySession(prev=>new Map(prev).set(updated.id,updated.booked_count??0));
     } catch (err) {
       setCancelError(
         err instanceof Error ? err.message : "Не удалось отменить сеанс"
@@ -280,6 +280,12 @@ export const AdminSessionsPage = () => {
     session.status === "cancelled" || session.status === "completed";
 
   return (
+    <><Dialog open={!!deleteTarget} onClose={changing?undefined:()=>setDeleteTarget(null)}><DialogTitle>Удалить черновик?</DialogTitle><DialogContent>
+      <Typography>Удаление возможно только без истории бронирований.</Typography>
+      {error&&<Alert severity="error">{error}</Alert>}
+      <Button disabled={changing} onClick={()=>setDeleteTarget(null)}>Отмена</Button><Button disabled={changing} color="error" onClick={()=>void removeDraft()}>Удалить</Button>
+    </DialogContent></Dialog>
+    {attendance!==null&&<LessonAttendanceDialog admin id={attendance} close={()=>{setAttendance(null);void adminApi.getSessions().then(setSessions).catch(e=>setError(e.message));}}/>}
     <Container
       maxWidth={false}
       sx={{
@@ -382,7 +388,7 @@ export const AdminSessionsPage = () => {
           sx={{ minHeight: 112 }}
         />
         <KpiCard
-          label="Мест доступно"
+          label="Мест для записи сегодня"
           value={String(freeSeats)}
           accent
           sx={{ minHeight: 112 }}
@@ -404,6 +410,7 @@ export const AdminSessionsPage = () => {
       </Box>
 
       {/* Содержимое таблицы */}
+      {error&&<Alert severity="error" sx={{mt:2}}>{error}</Alert>}
       {isLoading ? (
         <Box
           sx={{
@@ -417,22 +424,6 @@ export const AdminSessionsPage = () => {
           }}
         >
           <CircularProgress />
-        </Box>
-      ) : error ? (
-        <Box
-          sx={{
-            bgcolor: "#FFFFFF",
-            borderRadius: "16px",
-            minHeight: 300,
-            mt: { xs: 4, lg: "63px" },
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-          }}
-        >
-          <Typography sx={{ color: "error.main", fontSize: 16 }}>
-            {error}
-          </Typography>
         </Box>
       ) : (
         <Box
@@ -480,6 +471,7 @@ export const AdminSessionsPage = () => {
             sessions.map((session, index) => (
               <Box
                 key={session.id}
+                  data-session-id={session.id}
                 sx={{
                   px: "14px",
                   display: "grid",
@@ -512,17 +504,25 @@ export const AdminSessionsPage = () => {
                 <Typography sx={{ color: "#6B819E", fontSize: 15 }}>
                   {formatDateTime(session.starts_at)}
                 </Typography>
-                <Typography sx={{ color: "#6B819E", fontSize: 15 }}>
+                <Typography component="div" sx={{ color: "#6B819E", fontSize: 15 }}>
                   {session.room_name}
                   {session.staff_name ? ` / ${session.staff_name}` : ""}
+                  {session.requires_staff_replacement&&<Alert severity="error">Требуется замена тренера. Новые записи приостановлены.</Alert>}
+                  {session.status==='open'&&isStarted(session)&&session.trainer_available===false&&<Alert severity="info">Тренер недоступен. Посещаемость и завершение доступны администратору.</Alert>}
+                  {!!session.pending_attendance&&<Alert severity="warning">Ожидает учёта: {session.pending_attendance}</Alert>}
+                  <Typography component="span"> · {session.status==='draft'?'Черновик':session.status==='completed'?'Завершено':session.status==='cancelled'?'Отменено':'Опубликовано'}</Typography>
                 </Typography>
                 <Typography sx={{ color: "#6B819E", fontSize: 15 }}>
                   {bookedBySession.get(session.id) ?? 0} / {session.capacity}
                 </Typography>
                 <Box sx={{display:'flex',alignItems:'center'}}>
-                  <ActionMenu label={`${session.service_name}, ${formatDateTime(session.starts_at)}`} items={[
-                    {label:'Изменить',icon:'edit',onSelect:()=>openEditDialog(session),disabled:isStarted(session)||isLocked(session)},
-                    ...(!isLocked(session)?[{label:'Отменить',icon:'cancel' as const,onSelect:()=>{setCancelError('');setCancelTarget(session);},danger:true}]:[]),
+                  <ActionMenu disabled={changing} label={`${session.service_name}, ${formatDateTime(session.starts_at)}`} items={[
+                    {label:'Участники и посещаемость',icon:'check',onSelect:()=>setAttendance(session.id)},
+                    ...(session.status==='draft'?[{label:'Опубликовать',icon:'status' as const,onSelect:()=>void changeStatus(session,'open')},
+                      {label:'Удалить черновик',icon:'delete' as const,danger:true,onSelect:()=>{setError('');setDeleteTarget(session);}}]:[]),
+                    ...(session.status==='open'&&!isStarted(session)?[{label:historySessions.has(session.id)?'Снять с публикации (есть история бронирований)':'Снять с публикации',disabled:historySessions.has(session.id),icon:'status' as const,onSelect:()=>void changeStatus(session,'draft')}]:[]),
+                    {label:'Изменить',icon:'edit',onSelect:()=>openEditDialog(session),disabled:(session.status!=="draft"&&isStarted(session))||isLocked(session)},
+                    ...(!isLocked(session)&&!isStarted(session)?[{label:'Отменить',icon:'cancel' as const,onSelect:()=>{setCancelError('');setCancelTarget(session);},danger:true}]:[]),
                   ]} />
                 </Box>
               </Box>
@@ -599,7 +599,7 @@ export const AdminSessionsPage = () => {
                   }}
                 >
                   У сеанса есть активные записи ({editSession.booked_count}).
-                  Доступно изменение только количества мест.
+                  Время менять нельзя. Можно заменить зал/тренера и изменить число мест без потери записей.
                 </Typography>
               )}
 
@@ -701,6 +701,16 @@ export const AdminSessionsPage = () => {
                 </Typography>
               )}
 
+              <Typography>Время клуба: {clubTimeZone()}</Typography>
+              <AppTextField select label="Зал" value={editRoom} onChange={e=>setEditRoom(Number(e.target.value))} fullWidth sx={{my:2}}>
+                {!rooms.some(r=>r.id===editRoom)&&<MenuItem value={editRoom}>{editSession.room_name}</MenuItem>}
+                {rooms.map(r=><MenuItem key={r.id} value={r.id}>{r.name} · до {r.max_capacity}</MenuItem>)}
+              </AppTextField>
+              <AppTextField select label="Тренер" value={editStaff} onChange={e=>setEditStaff(e.target.value?Number(e.target.value):'')} fullWidth>
+                <MenuItem value="">Без тренера (если услуга допускает)</MenuItem>
+                {editSession.staff_id&&!staff.some(t=>t.id===editSession.staff_id)&&<MenuItem value={editSession.staff_id}>{editSession.staff_name} — недоступен</MenuItem>}
+                {staff.map(t=><MenuItem key={t.id} value={t.id}>{t.display_name}</MenuItem>)}
+              </AppTextField>
               <Box sx={{ display: "flex", gap: 2, mt: "28px", mb: 2 }}>
                 <Button
                   onClick={() => setEditSession(null)}
@@ -811,6 +821,6 @@ export const AdminSessionsPage = () => {
           </Box>
         </DialogContent>
       </Dialog>
-    </Container>
+    </Container></>
   );
 };

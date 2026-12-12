@@ -12,6 +12,7 @@ import {
 
 import { KpiCard } from "../../../shared/ui/KpiCard/KpiCard";
 import { adminApi, type AdminUser } from "../../../shared/api/admin";
+import { businessRequest } from "../../../shared/api/business";
 
 const tableColumns = ["Пользователь", "Email", "Роль", "Статус", "Действия"];
 
@@ -52,6 +53,7 @@ export const AdminUsersPage = () => {
   const [profileUser, setProfileUser] = useState<AdminUser | null>(null);
   const [profileError, setProfileError] = useState("");
   const [isChangingStatus, setIsChangingStatus] = useState(false);
+  const [impact,setImpact]=useState<{future_bookings_to_cancel:number;affected_lessons:number[];pending_lessons:number[]}|null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -94,7 +96,7 @@ export const AdminUsersPage = () => {
   const adminsCount = users.filter((user) => user.role_id === 3).length;
 
   // Блокировка и разблокировка
-  const handleToggleStatus = async () => {
+  const handleToggleStatus = async (confirmed=false) => {
     if (!profileUser) {
       return;
     }
@@ -103,6 +105,10 @@ export const AdminUsersPage = () => {
     setProfileError("");
 
     try {
+      if(profileUser.is_active&&!confirmed) {
+        setImpact(await businessRequest(`/admin/users/${profileUser.id}/impact`));
+        return;
+      }
       const updated = await adminApi.updateUserStatus(
         profileUser.id,
         !profileUser.is_active
@@ -112,6 +118,7 @@ export const AdminUsersPage = () => {
         prev.map((user) => (user.id === updated.id ? updated : user))
       );
       setProfileUser(updated);
+      setImpact(null);
     } catch (err) {
       setProfileError(
         err instanceof Error
@@ -153,6 +160,18 @@ export const AdminUsersPage = () => {
         </Typography>
       </Box>
 
+      <Dialog open={!!impact} onClose={isChangingStatus?undefined:()=>setImpact(null)}>
+        <DialogTitle>Подтвердить блокировку</DialogTitle>
+        <DialogContent>
+          <Typography>Все ранее выданные токены будут отозваны окончательно.</Typography>
+          {profileUser?.role_id===1&&<Typography>Будущих записей будет автоматически отменено: {impact?.future_bookings_to_cancel}. После разблокировки они не восстановятся.</Typography>}
+          {!!impact?.affected_lessons.length&&<Typography>Требуется замена тренера в занятиях: {impact.affected_lessons.join(', ')}. Записи клиентов сохраняются, новые записи приостановлены. Незавершённый учёт доступен администратору в разделе «Сеансы».</Typography>}
+          {!!impact?.pending_lessons.length&&<Typography>Начавшиеся и прошедшие занятия: {impact.pending_lessons.join(', ')}. Их посещаемость и завершение доступны администратору; поздняя отмена запрещена.</Typography>}
+          {profileError&&<Typography role="alert">{profileError}</Typography>}
+          <Button disabled={isChangingStatus} onClick={()=>setImpact(null)}>Отмена</Button>
+          <Button disabled={isChangingStatus} onClick={()=>void handleToggleStatus(true)}>Подтвердить блокировку</Button>
+        </DialogContent>
+      </Dialog>
       {/* KPI-карточки */}
       <Box
         sx={{

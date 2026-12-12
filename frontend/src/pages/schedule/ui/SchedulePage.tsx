@@ -1,3 +1,4 @@
+import {clubDayKey,clubWallDate,clubFromInput,clubTimeZone} from "../../../shared/lib/clubTime";
 import { MediaImage } from "../../../shared/ui/MediaImage";
 import { currentWeekStart } from "../../../shared/lib/week";
 import { useNow } from "../../../shared/lib/useNow";
@@ -21,7 +22,7 @@ import {
   Container,
   IconButton,
   LinearProgress,
-  Slider,
+  TextField,
   Snackbar,
   Typography,
 } from "@mui/material";
@@ -48,7 +49,7 @@ import {
 import { bookingsApi } from "../../../shared/api/bookings";
 
 // Количество недель для просмотра вперёд
-const MAX_WEEK_OFFSET = 8;
+
 
 // Интервал обновления расписания (30 секунд)
 const REFRESH_INTERVAL = 30000;
@@ -63,8 +64,8 @@ const getDateKey = (date: Date): string => {
 };
 
 // Текущая календарная неделя, включая оставшиеся дни.
-const getDayWithOffset = (weekOffset: number, dayOffset = 0): Date => {
-  const date = currentWeekStart(new Date(), weekOffset);
+const getDayWithOffset = (weekOffset: number, dayOffset = 0, baseDay=clubDayKey()): Date => {
+  const date = currentWeekStart(new Date(baseDay+'T12:00:00'), weekOffset);
   date.setDate(date.getDate() + dayOffset);
   return date;
 };
@@ -74,6 +75,7 @@ const formatTime = (dateString: string): string => {
   return new Date(dateString).toLocaleTimeString("ru-RU", {
     hour: "2-digit",
     minute: "2-digit",
+    timeZone: clubTimeZone(),
   });
 };
 
@@ -240,12 +242,11 @@ export const SchedulePage = () => {
 
   // Выбранная дата:
   // первый день ближайшей недели (понедельник)
-  const [selectedDate, setSelectedDate] = useState(
-    () => getDateKey(new Date())
-  );
-
-  // Смещение недель: от 0 до 8
-  const [weekOffset, setWeekOffset] = useState(0);
+  const todayKey=clubDayKey(now);
+  const [chosenDate,setChosenDate]=useState<string|null>(null);
+  const selectedDate=chosenDate&&chosenDate>=todayKey?chosenDate:todayKey;
+  const setSelectedDate=(key:string)=>setChosenDate(key===todayKey?null:key);
+  const weekOffset=Math.round((currentWeekStart(new Date(selectedDate+"T12:00:00")).getTime()-currentWeekStart(clubWallDate(now)).getTime())/604800000);
 
   // Выбранное направление
   const [selectedService, setSelectedService] =
@@ -270,9 +271,9 @@ export const SchedulePage = () => {
   // Семь дней выбранной недели
   const days = useMemo(() => {
     return Array.from({ length: 7 }, (_, index) =>
-      getDayWithOffset(weekOffset, index)
+      getDayWithOffset(weekOffset, index,todayKey)
     );
-  }, [weekOffset]);
+  }, [weekOffset,todayKey]);
 
   // Выбранный диапазон дат
   const weekDateRange = useMemo(() => {
@@ -281,17 +282,12 @@ export const SchedulePage = () => {
 
   // Переключение недели ползунком или стрелками
   const changeWeek = (offset: number) => {
-    const nextOffset = Math.max(
-      0,
-      Math.min(MAX_WEEK_OFFSET, offset)
-    );
-
-    setWeekOffset(nextOffset);
+    const nextOffset = Math.max(0,offset);
 
     // После смены недели выделяем понедельник
     const monday = getDayWithOffset(nextOffset);
 
-    setSelectedDate(getDateKey(nextOffset === 0 ? new Date() : monday));
+    setSelectedDate(getDateKey(nextOffset === 0 ? clubWallDate(now) : monday));
   };
 
   // Обновление расписания с сервера
@@ -299,10 +295,10 @@ export const SchedulePage = () => {
   // начало включительно, конец исключительно
   const weekPeriod = useMemo<SessionPeriod>(
     () => ({
-      startsFrom: getDayWithOffset(weekOffset),
-      startsBefore: getDayWithOffset(weekOffset, 7),
+      startsFrom: clubFromInput(getDateKey(getDayWithOffset(weekOffset,0,todayKey))+"T00:00"),
+      startsBefore: clubFromInput(getDateKey(getDayWithOffset(weekOffset,7,todayKey))+"T00:00"),
     }),
-    [weekOffset]
+    [weekOffset,todayKey]
   );
 
   const refreshSessions = useCallback(async () => {
@@ -446,9 +442,7 @@ export const SchedulePage = () => {
 
     return sessions
       .filter((session) => {
-        const startsAt = new Date(
-          session.starts_at
-        );
+        const startsAt = clubWallDate(session.starts_at);
 
         // Совпадает выбранный день
         const matchesDate =
@@ -461,7 +455,7 @@ export const SchedulePage = () => {
 
         // Занятие ещё не началось
         const isUpcoming =
-          startsAt.getTime() > now;
+          new Date(session.starts_at).getTime() > now;
 
         return (
           matchesDate &&
@@ -635,6 +629,7 @@ export const SchedulePage = () => {
             >
               Расписание занятий
             </Typography>
+            <Typography>Часовой пояс клуба: {clubTimeZone()}</Typography>
 
             <Typography
               sx={{
@@ -714,7 +709,7 @@ export const SchedulePage = () => {
                 return (
                   <Button
                     key={dateKey}
-                    disabled={dateKey < getDateKey(new Date(now))}
+                    disabled={dateKey < getDateKey(clubWallDate(now))}
                     variant={
                       isSelected
                         ? "contained"
@@ -875,40 +870,16 @@ export const SchedulePage = () => {
                     px: 1,
                   }}
                 >
-                  <Slider
-                    aria-label="Выбор недели расписания"
-                    value={weekOffset}
-                    min={0}
-                    max={MAX_WEEK_OFFSET}
-                    step={1}
-                    marks
-                    onChange={(_, value) => {
-                      if (
-                        typeof value === "number"
-                      ) {
-                        changeWeek(value);
-                      }
-                    }}
-                    sx={{
-                      color: "#176BFF",
-                      "& .MuiSlider-thumb": {
-                        width: 20,
-                        height: 20,
-                      },
-                      "& .MuiSlider-rail": {
-                        opacity: 1,
-                        bgcolor: "#DCE7F3",
-                      },
-                    }}
-                  />
+                  <TextField type="date" label="Дата занятия (время клуба)" value={selectedDate}
+                    onChange={e=>e.target.value&&setSelectedDate(e.target.value)}
+                    slotProps={{inputLabel:{shrink:true},htmlInput:{min:todayKey}}} fullWidth/>
+                  <Button onClick={()=>setChosenDate(null)}>Сегодня</Button>
+
                 </Box>
 
                 {/* Следующая неделя */}
                 <IconButton
                   aria-label="Следующая неделя"
-                  disabled={
-                    weekOffset === MAX_WEEK_OFFSET
-                  }
                   onClick={() =>
                     changeWeek(weekOffset + 1)
                   }
@@ -1112,6 +1083,7 @@ export const SchedulePage = () => {
                     return (
                       <Box
                         key={session.id}
+                        data-session-id={session.id}
                         sx={{
                           display: "flex",
                           alignItems: {

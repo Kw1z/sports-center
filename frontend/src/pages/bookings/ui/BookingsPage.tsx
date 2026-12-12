@@ -1,3 +1,4 @@
+import {clubTimeZone} from "../../../shared/lib/clubTime";
 import { MediaImage } from "../../../shared/ui/MediaImage";
 import { useNow } from "../../../shared/lib/useNow";
 
@@ -52,6 +53,7 @@ type Notification = {
 
 const formatDate = (value: string): string =>
   new Date(value).toLocaleDateString("ru-RU", {
+    timeZone:clubTimeZone(),
     day: "numeric",
     month: "long",
     year: "numeric",
@@ -59,6 +61,7 @@ const formatDate = (value: string): string =>
 
 const formatTime = (value: string): string =>
   new Date(value).toLocaleTimeString("ru-RU", {
+    timeZone:clubTimeZone(),
     hour: "2-digit",
     minute: "2-digit",
   });
@@ -87,7 +90,7 @@ const getBookingStatusLabel = (
 ): string => {
   switch (booking.status) {
     case "reserved":
-      return isPast ? "Занятие прошло" : "Активная запись";
+      return isPast ? "Ожидает отметки посещения" : "Активная запись";
     case "cancelled":
       return "Отменено";
     case "attended":
@@ -390,7 +393,7 @@ export const BookingsPage = () => {
   const totalBookings = bookings.length;
 
   const activeBookings = bookings.filter(
-    (booking) => booking.status === "reserved",
+    (booking) => booking.status === "reserved" && !isHistoryBooking(booking),
   ).length;
 
   const cancelledBookings = bookings.filter(
@@ -948,6 +951,8 @@ export const BookingsPage = () => {
                             />
                           </Box>
 
+                          {!!booking.changes?.some(e=>e.kind==='resources')&&<Alert severity="info" sx={{mb:2}}>Зал или тренер заменены администратором. Ниже указаны актуальные данные.</Alert>}
+                          {booking.status==='cancelled'&&!booking.starts_at_booking&&<Alert severity="info" sx={{mb:2}}>Историческое время записи не подтверждено; показано текущее расписание.</Alert>}
                           {/* Дата, время, зал и тренер */}
                           <Box
                             sx={{

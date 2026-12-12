@@ -1,6 +1,8 @@
 import { MediaImage } from "../../../shared/ui/MediaImage";
 import { ImageUpload } from "../../../shared/ui/ImageUpload";
 import { mediaRequest } from "../../../shared/api/media";
+import { businessRequest } from "../../../shared/api/business";
+import {Link as RouterLink} from 'react-router-dom';
 import { AdminEntityActions } from "./AdminResourceActions";
 
 import { useEffect, useState, type FormEvent } from "react";
@@ -413,6 +415,7 @@ export const AdminStaffPage = () => {
     []
   );
   const [editError, setEditError] = useState("");
+  const [impact,setImpact]=useState<{upcoming:number[];pending:number[]}|null>(null);
   const [isSavingEdit, setIsSavingEdit] = useState(false);
 
   // Создание сотрудника
@@ -500,6 +503,9 @@ export const AdminStaffPage = () => {
 
   // Открытие окна настройки
   const openEditDialog = (employee: AdminStaff) => {
+    setImpact(null);
+    void businessRequest<{upcoming:number[];pending:number[]}>(`/admin/staff/${employee.id}/impact`)
+      .then(setImpact).catch(e=>setEditError(e.message));
     setEditStaff(employee);
     setEditForm(staffToForm(employee));
     setEditActive(employee.is_active);
@@ -1043,6 +1049,8 @@ export const AdminStaffPage = () => {
         </DialogTitle>
 
         <DialogContent>
+          {!!impact?.upcoming.length&&<Alert severity="warning">До отключения карточки урегулируйте занятия: {impact.upcoming.map(id=><Button key={id} component={RouterLink} to={`/admin/sessions?lesson=${id}`}>№{id}</Button>)}.</Alert>}
+          {!!impact?.pending.length&&<Alert severity="info">Незавершённые занятия: {impact.pending.map(id=><Button key={id} component={RouterLink} to={`/admin/sessions?lesson=${id}`}>№{id}</Button>)}. Администратор может завершить учёт даже после отключения тренера.</Alert>}
           <Box
             component="form"
             onSubmit={(event) => {
