@@ -1,3 +1,4 @@
+from business import database_conflict
 from validation import IntId, BigId
 from datetime import datetime, timezone
 from fastapi import APIRouter, HTTPException, Depends
@@ -79,9 +80,7 @@ def create_admin_staff_account(
         password_hash=hash_password(data.password),
         phone=None,
         is_active=True,
-        created_at=datetime.now(timezone.utc).replace(
-            tzinfo=None
-        )
+        created_at=datetime.now(timezone.utc)
     )
 
     db.add(new_user)
@@ -99,6 +98,8 @@ def create_admin_staff_account(
 
     except IntegrityError as exc:
         db.rollback()
+        if getattr(getattr(exc, "orig", None), "sqlstate", None) in ("P0001", "40P01", "40001"):
+            raise database_conflict(exc) from exc
         raise HTTPException(
             status_code=409,
             detail="Не удалось создать аккаунт: конфликт данных"
@@ -106,6 +107,8 @@ def create_admin_staff_account(
 
     except SQLAlchemyError as exc:
         db.rollback()
+        if getattr(getattr(exc, "orig", None), "sqlstate", None) in ("P0001", "40P01", "40001"):
+            raise database_conflict(exc) from exc
         raise HTTPException(
             status_code=500,
             detail="Не удалось создать аккаунт тренера"

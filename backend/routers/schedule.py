@@ -1,7 +1,7 @@
 from validation import IntId, BigId
 from datetime import datetime, timezone
 from fastapi import APIRouter, HTTPException, Depends
-from sqlalchemy import select
+from sqlalchemy import select, func
 from sqlalchemy.orm import Session
 from models import User, Service, Staff, Session as TrainingSession
 from schemas import SessionResponse
@@ -25,6 +25,7 @@ def get_sessions(
         sessions_query()
         .where(
             TrainingSession.status == "open",
+            func.session_bookable(TrainingSession.id),
             Service.is_active.is_(True),
             TrainingSession.starts_at >= datetime.now(timezone.utc),
             *date_filters,
@@ -49,6 +50,7 @@ def get_session(
         .where(
             TrainingSession.id == session_id,
             TrainingSession.status == "open",
+            func.session_bookable(TrainingSession.id),
             Service.is_active.is_(True),
             TrainingSession.starts_at >= datetime.now(timezone.utc)
         )

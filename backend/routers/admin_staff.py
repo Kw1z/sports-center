@@ -1,9 +1,10 @@
+from business import database_conflict
 from media import remove_unused
 from validation import IntId, BigId
 from uuid import uuid4
 from datetime import datetime, timezone
 from fastapi import APIRouter, HTTPException, Depends, Query
-from sqlalchemy import select
+from sqlalchemy import select, func
 from sqlalchemy.exc import SQLAlchemyError, IntegrityError
 from sqlalchemy.orm import Session
 from models import User, Staff, Service, Session as TrainingSession, StaffService
@@ -12,6 +13,16 @@ from dependencies import get_db, get_current_admin
 
 
 router = APIRouter()
+
+
+@router.get('/api/admin/staff/{staff_id}/impact')
+def staff_impact(staff_id: IntId, admin=Depends(get_current_admin), db: Session = Depends(get_db)):
+    now = datetime.now(timezone.utc)
+    upcoming = db.scalars(select(TrainingSession.id).where(TrainingSession.staff_id == staff_id,
+        TrainingSession.status == 'open', TrainingSession.ends_at > now).order_by(TrainingSession.starts_at)).all()
+    pending = db.scalars(select(TrainingSession.id).where(TrainingSession.staff_id == staff_id,
+        TrainingSession.status == 'open', TrainingSession.ends_at <= now).order_by(TrainingSession.starts_at)).all()
+    return {'upcoming': upcoming, 'pending': pending}
 
 
 # Просмотр всех сотрудников администратором
@@ -29,10 +40,12 @@ def get_admin_staff(
         query = query.join(StaffService, StaffService.staff_id == Staff.id).where(
             StaffService.service_id == service_id,
             Staff.is_active.is_(True),
+            StaffService.is_active.is_(True),
+            func.staff_available(Staff.id),
         )
 
     employees = db.scalars(query.order_by(Staff.id)).all()
-    links = db.execute(select(StaffService.staff_id, StaffService.service_id)).all()
+    links = db.execute(select(StaffService.staff_id, StaffService.service_id).where(StaffService.is_active.is_(True))).all()
     by_staff = {}
     for employee_id, assigned_id in links:
         by_staff.setdefault(employee_id, []).append(assigned_id)
@@ -110,6 +123,8 @@ def create_admin_staff(
 
     except IntegrityError as exc:
         db.rollback()
+        if getattr(getattr(exc, "orig", None), "sqlstate", None) in ("P0001", "40P01", "40001"):
+            raise database_conflict(exc) from exc
         raise HTTPException(
             status_code=409,
             detail="Не удалось создать сотрудника: конфликт данных"
@@ -117,6 +132,8 @@ def create_admin_staff(
 
     except SQLAlchemyError as exc:
         db.rollback()
+        if getattr(getattr(exc, "orig", None), "sqlstate", None) in ("P0001", "40P01", "40001"):
+            raise database_conflict(exc) from exc
         raise HTTPException(
             status_code=500,
             detail="Не удалось создать сотрудника"
@@ -202,23 +219,28 @@ def update_admin_staff(
         raise HTTPException(422, "Активность не может быть null")
     if data.is_active is False and db.scalar(select(TrainingSession.id).where(
         TrainingSession.staff_id == staff_id, TrainingSession.ends_at > datetime.now(timezone.utc),
-        TrainingSession.status.in_(["draft", "open"])).limit(1)) is not None:
+        TrainingSession.status.in_(["open"])).limit(1)) is not None:
         raise HTTPException(409, "У сотрудника есть предстоящие занятия")
     if data.service_ids is not None:
         desired = set(data.service_ids)
         if len(desired) != len(data.service_ids) or any(type(i) is not int or not 0 < i <= 2**31-1 for i in desired):
             raise HTTPException(422, "Некорректные назначения услуг")
-        current = set(db.scalars(select(StaffService.service_id).where(StaffService.staff_id == staff_id)))
+        current = set(db.scalars(select(StaffService.service_id).where(StaffService.staff_id == staff_id, StaffService.is_active.is_(True))))
         for service_id in desired - current:
             service = db.get(Service, service_id)
             if service is None or not service.is_active or not (data.is_active if data.is_active is not None else employee.is_active):
                 raise HTTPException(409, "Нельзя назначить недоступную услугу или неактивного сотрудника")
-            db.add(StaffService(staff_id=staff_id, service_id=service_id))
+            link = db.get(StaffService, (staff_id, service_id))
+            if link is None:
+                db.add(StaffService(staff_id=staff_id, service_id=service_id))
+            else:
+                link.is_active = True
         for service_id in current - desired:
             if db.scalar(select(TrainingSession.id).where(TrainingSession.staff_id == staff_id,
-                         TrainingSession.service_id == service_id).limit(1)) is not None:
+                         TrainingSession.service_id == service_id, TrainingSession.status == 'open',
+                         TrainingSession.ends_at > datetime.now(timezone.utc)).limit(1)) is not None:
                 raise HTTPException(409, "Назначение используется в занятиях")
-            db.delete(db.get(StaffService, (staff_id, service_id)))
+            db.get(StaffService, (staff_id, service_id)).is_active = False
     if data.is_active is not None:
         employee.is_active = data.is_active
 
@@ -229,6 +251,8 @@ def update_admin_staff(
 
     except IntegrityError as exc:
         db.rollback()
+        if getattr(getattr(exc, "orig", None), "sqlstate", None) in ("P0001", "40P01", "40001"):
+            raise database_conflict(exc) from exc
         raise HTTPException(
             status_code=409,
             detail="Не удалось сохранить сотрудника: конфликт данных"
@@ -236,12 +260,14 @@ def update_admin_staff(
 
     except SQLAlchemyError as exc:
         db.rollback()
+        if getattr(getattr(exc, "orig", None), "sqlstate", None) in ("P0001", "40P01", "40001"):
+            raise database_conflict(exc) from exc
         raise HTTPException(
             status_code=500,
             detail="Не удалось изменить данные сотрудника"
         ) from exc
 
-    assigned = list(db.scalars(select(StaffService.service_id).where(StaffService.staff_id == staff_id)))
+    assigned = list(db.scalars(select(StaffService.service_id).where(StaffService.staff_id == staff_id, StaffService.is_active.is_(True))))
     return StaffResponse.model_validate(employee).model_copy(update={"service_ids": assigned})
 
 
@@ -278,7 +304,7 @@ def update_admin_staff_status(
             .where(
                 TrainingSession.staff_id == staff_id,
                 TrainingSession.ends_at > now,
-                TrainingSession.status.in_(["draft", "open"])
+                TrainingSession.status.in_(["open"])
             )
             .limit(1)
         )
@@ -300,8 +326,10 @@ def update_admin_staff_status(
     try:
         db.commit()
         db.refresh(employee)
-    except SQLAlchemyError:
+    except SQLAlchemyError as exc:
         db.rollback()
+        if getattr(getattr(exc, "orig", None), "sqlstate", None) in ("P0001", "40P01", "40001"):
+            raise database_conflict(exc) from exc
         raise HTTPException(
             status_code=500,
             detail="Не удалось изменить статус сотрудника"
@@ -372,14 +400,18 @@ def delete_admin_staff(
 
     try:
         db.commit()
-    except IntegrityError:
+    except IntegrityError as exc:
         db.rollback()
+        if getattr(getattr(exc, "orig", None), "sqlstate", None) in ("P0001", "40P01", "40001"):
+            raise database_conflict(exc) from exc
         raise HTTPException(
             status_code=409,
             detail="Нельзя удалить сотрудника: имеются связанные данные"
         )
-    except SQLAlchemyError:
+    except SQLAlchemyError as exc:
         db.rollback()
+        if getattr(getattr(exc, "orig", None), "sqlstate", None) in ("P0001", "40P01", "40001"):
+            raise database_conflict(exc) from exc
         raise HTTPException(
             status_code=500,
             detail="Не удалось удалить сотрудника"

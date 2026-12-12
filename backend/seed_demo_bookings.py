@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from math import gcd
 from pathlib import Path
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session as DbSession
 
 from database import engine
@@ -63,6 +63,7 @@ created_by_month = defaultdict(int)
 
 
 with DbSession(engine) as db:
+    db.execute(text('SELECT pg_advisory_xact_lock(768349211)'))
 
     # 1. Получаем демонстрационных клиентов
     clients = db.scalars(
@@ -102,6 +103,7 @@ with DbSession(engine) as db:
             TrainingSession.status == "open",
             TrainingSession.starts_at > now,
             Service.is_active.is_(True)
+            , func.session_bookable(TrainingSession.id)
         )
         .order_by(
             TrainingSession.starts_at,
@@ -280,6 +282,7 @@ with DbSession(engine) as db:
                         cancelled_at=None
                     )
 
+                    db.execute(text("SELECT set_config('bluepulse.actor_id',:actor,true)"), {'actor':str(client.id)})
                     db.add(booking)
                     db.flush()
 

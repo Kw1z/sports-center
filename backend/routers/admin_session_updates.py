@@ -1,3 +1,4 @@
+from business import database_conflict
 from validation import IntId, BigId
 from datetime import datetime, timezone
 from fastapi import APIRouter, HTTPException, Depends
@@ -56,7 +57,7 @@ def update_admin_session(
 
     now = datetime.now(timezone.utc)
 
-    if lesson.starts_at <= now:
+    if lesson.status != "draft" and lesson.starts_at <= now:
         raise HTTPException(
             status_code=409,
             detail="Нельзя редактировать начавшееся занятие"
@@ -100,11 +101,11 @@ def update_admin_session(
     ).one()
 
     schedule_changed = (
-        new_room_id, new_staff_id, new_starts_at, new_ends_at
+        new_starts_at, new_ends_at
     ) != (
-        lesson.room_id, lesson.staff_id, lesson.starts_at, lesson.ends_at
+        lesson.starts_at, lesson.ends_at
     )
-    if booking_count and schedule_changed:
+    if booked_spots and schedule_changed:
         raise HTTPException(
             status_code=409,
             detail="Нельзя перенести занятие с историей бронирований",
@@ -116,7 +117,7 @@ def update_admin_session(
         )
 
     # 5. Проверяем время
-    if new_starts_at <= now:
+    if lesson.status != "draft" and new_starts_at <= now:
         raise HTTPException(
             status_code=422,
             detail="Начало занятия должно быть в будущем"
@@ -137,7 +138,7 @@ def update_admin_session(
             detail="Услуга не найдена"
         )
 
-    if not service.is_active:
+    if lesson.status != "draft" and not service.is_active:
         raise HTTPException(
             status_code=409,
             detail="Услуга неактивна"
@@ -162,17 +163,18 @@ def update_admin_session(
             detail="Зал не найден"
         )
 
-    if not room.is_active:
+    if lesson.status != "draft" and not room.is_active:
         raise HTTPException(
             status_code=409,
             detail="Зал неактивен"
         )
 
-    validate_session_capacity(service, room, new_capacity)
+    if lesson.status != "draft":
+        validate_session_capacity(service, room, new_capacity)
 
     # 8. Проверяем сотрудника
     if new_staff_id is None:
-        if service.requires_staff:
+        if lesson.status != "draft" and service.requires_staff:
             raise HTTPException(
                 status_code=422,
                 detail="Для этой услуги необходимо назначить сотрудника"
@@ -186,7 +188,7 @@ def update_admin_session(
                 detail="Сотрудник не найден"
             )
 
-        if not employee.is_active:
+        if lesson.status != "draft" and not employee.is_active:
             raise HTTPException(
                 status_code=409,
                 detail="Сотрудник неактивен"
@@ -197,7 +199,7 @@ def update_admin_session(
             (new_staff_id, lesson.service_id)
         )
 
-        if assignment is None:
+        if assignment is None or (lesson.status != 'draft' and not assignment.is_active):
             raise HTTPException(
                 status_code=422,
                 detail="Сотруднику не назначена эта услуга"
@@ -212,14 +214,18 @@ def update_admin_session(
 
     try:
         db.commit()
-    except IntegrityError:
+    except IntegrityError as exc:
         db.rollback()
+        if getattr(getattr(exc, "orig", None), "sqlstate", None) in ("P0001", "40P01", "40001"):
+            raise database_conflict(exc) from exc
         raise HTTPException(
             status_code=409,
             detail="Конфликт расписания или ограничений базы данных"
         )
-    except SQLAlchemyError:
+    except SQLAlchemyError as exc:
         db.rollback()
+        if getattr(getattr(exc, "orig", None), "sqlstate", None) in ("P0001", "40P01", "40001"):
+            raise database_conflict(exc) from exc
         raise HTTPException(
             status_code=500,
             detail="Не удалось изменить занятие"
@@ -321,7 +327,7 @@ def update_admin_session_status(
             )
 
         if lesson.staff_id is None:
-            if service.requires_staff:
+            if lesson.status != "draft" and service.requires_staff:
                 raise HTTPException(
                     status_code=422,
                     detail="Для этой услуги требуется сотрудник"
@@ -340,7 +346,7 @@ def update_admin_session_status(
                 (lesson.staff_id, lesson.service_id)
             )
 
-            if assignment is None:
+            if assignment is None or not assignment.is_active:
                 raise HTTPException(
                     status_code=422,
                     detail="Сотруднику не назначена эта услуга"
@@ -356,14 +362,18 @@ def update_admin_session_status(
             )
         lesson.status = data.status
         db.commit()
-    except IntegrityError:
+    except IntegrityError as exc:
         db.rollback()
+        if getattr(getattr(exc, "orig", None), "sqlstate", None) in ("P0001", "40P01", "40001"):
+            raise database_conflict(exc) from exc
         raise HTTPException(
             status_code=409,
             detail="Конфликт расписания или ограничений базы данных"
         )
-    except SQLAlchemyError:
+    except SQLAlchemyError as exc:
         db.rollback()
+        if getattr(getattr(exc, "orig", None), "sqlstate", None) in ("P0001", "40P01", "40001"):
+            raise database_conflict(exc) from exc
         raise HTTPException(
             status_code=500,
             detail="Не удалось изменить статус занятия"

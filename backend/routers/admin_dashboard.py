@@ -89,10 +89,10 @@ def get_admin_dashboard(
     start = datetime.combine(club_day, time(), zone)
     end = datetime.combine(club_day + timedelta(days=1), time(), zone)
     today_filter = (TrainingSession.starts_at >= start, TrainingSession.starts_at < end,
-                    TrainingSession.status != "cancelled")
+                    TrainingSession.status.in_(("open", "completed")))
     today_rows = db.execute(sessions_query().where(*today_filter)).mappings().all()
     upcoming = db.execute(sessions_query().where(TrainingSession.starts_at > now,
-        TrainingSession.status == "open", Service.is_active.is_(True))
+        func.session_bookable(TrainingSession.id))
         .order_by(TrainingSession.starts_at, TrainingSession.id).limit(4)).mappings().all()
     # 5. Возвращаем показатели
     return {

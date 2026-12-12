@@ -1,14 +1,28 @@
+from business import database_conflict
 from validation import IntId, BigId
 from fastapi import APIRouter, HTTPException, Depends
-from sqlalchemy import select
+from sqlalchemy import select, func
+from datetime import datetime, timezone
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
-from models import User
+from models import User, Booking, Staff, Session as Lesson
 from admin_schemas import AdminUserResponse, AdminUserStatusUpdate
 from dependencies import get_db, get_current_admin
 
 
 router = APIRouter()
+
+
+@router.get('/api/admin/users/{user_id}/impact')
+def user_impact(user_id: BigId, admin=Depends(get_current_admin), db: Session = Depends(get_db)):
+    now = datetime.now(timezone.utc)
+    future = db.scalar(select(func.count(Booking.id)).join(Lesson, Lesson.id == Booking.session_id)
+        .where(Booking.client_id == user_id, Booking.status == 'reserved', Lesson.starts_at > now))
+    lessons = db.scalars(select(Lesson.id).join(Staff, Staff.id == Lesson.staff_id)
+        .where(Staff.user_id == user_id, Lesson.status == 'open', Lesson.starts_at > now).order_by(Lesson.starts_at)).all()
+    pending = db.scalars(select(Lesson.id).join(Staff, Staff.id == Lesson.staff_id)
+        .where(Staff.user_id == user_id, Lesson.status == 'open', Lesson.starts_at <= now).order_by(Lesson.starts_at)).all()
+    return {'future_bookings_to_cancel': future, 'affected_lessons': lessons, 'pending_lessons': pending}
 
 
 # Просмотр всех пользователей администратором
@@ -66,8 +80,10 @@ def update_admin_user_status(
     try:
         db.commit()
         db.refresh(user)
-    except SQLAlchemyError:
+    except SQLAlchemyError as exc:
         db.rollback()
+        if getattr(getattr(exc, "orig", None), "sqlstate", None) in ("P0001", "40P01", "40001"):
+            raise database_conflict(exc) from exc
         raise HTTPException(
             status_code=500,
             detail="Не удалось изменить статус пользователя"

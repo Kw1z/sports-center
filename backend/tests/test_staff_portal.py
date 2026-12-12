@@ -23,6 +23,7 @@ class StaffPortalTests(unittest.TestCase):
         for role, credentials in cls.fixture["accounts"].items():
             response = cls.http.post('/api/auth/login', json=credentials)
             if response.status_code != 200:
+                cls.http.close()
                 raise RuntimeError(f"Fixture login failed for {role}: {response.status_code}")
             cls.tokens[role] = response.json()['access_token']
 
@@ -92,7 +93,9 @@ class StaffPortalTests(unittest.TestCase):
         attendance = path+f"/bookings/{f['booking']}/attendance"
         self.assertEqual(self.call('PATCH',attendance,{'status':'attended'}).status_code,200)
         self.assertEqual(self.call('PATCH',attendance,{'status':'attended'}).status_code,200)
-        self.assertEqual(self.call('PATCH',attendance,{'status':'no_show'}).status_code,409)
+        self.assertEqual(self.call('PATCH',attendance,{'status':'no_show'}).status_code,422)
+        self.assertEqual(self.call('PATCH',attendance,{'status':'no_show','reason':'Ошибка отметки'}).status_code,200)
+        self.assertEqual(self.call('PATCH',attendance,{'status':'attended','reason':'Уточнено посещение'}).status_code,200)
         self.assertEqual(self.call('POST',path+'/complete').status_code,200)
         self.assertEqual(self.call('POST',path+'/complete').status_code,200)
         detail = self.call('GET',path).json()

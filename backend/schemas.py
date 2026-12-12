@@ -91,6 +91,10 @@ class ServiceResponse(BaseModel):
 
 
 class SessionResponse(BaseModel):
+    booking_available: bool = False
+    requires_staff_replacement: bool = False
+    trainer_available: bool = True
+    pending_attendance: int = 0
     service_image_url: str | None = None
     staff_photo_url: str | None = None
     id: int
@@ -128,6 +132,8 @@ class BookingResponse(BaseModel):
     status: str
     booked_at: datetime
     cancelled_at: datetime | None = None
+    starts_at_booking: datetime | None = None
+    ends_at_booking: datetime | None = None
 
 
 class BookedSessionSummary(BaseModel):
@@ -143,6 +149,7 @@ class BookedSessionSummary(BaseModel):
 
 class MyBookingResponse(BookingResponse):
     session: BookedSessionSummary
+    changes: list[dict] = Field(default_factory=list)
 
 
 class ServiceCreate(BaseModel):

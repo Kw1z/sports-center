@@ -73,9 +73,7 @@ with Session(engine) as db:
                 password_hash=hash_password(demo_password),
                 phone=None,
                 is_active=True,
-                created_at=datetime.now(timezone.utc).replace(
-                    tzinfo=None
-                ),
+                created_at=datetime.now(timezone.utc),
             )
 
             db.add(user)

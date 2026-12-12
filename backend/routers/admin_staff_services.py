@@ -1,6 +1,7 @@
+from business import database_conflict
 from validation import IntId, BigId
 from fastapi import APIRouter, HTTPException, Depends
-from sqlalchemy import select
+from sqlalchemy import select, func
 from sqlalchemy.exc import SQLAlchemyError, IntegrityError
 from sqlalchemy.orm import Session
 from models import User, Service, Staff, Session as TrainingSession, StaffService
@@ -58,31 +59,36 @@ def assign_admin_staff_service(
         (staff_id, data.service_id)
     )
 
-    if existing_link is not None:
+    if existing_link is not None and existing_link.is_active:
         raise HTTPException(
             status_code=409,
             detail="Эта услуга уже назначена сотруднику"
         )
 
     # 4. Создаём связь сотрудника с услугой
-    link = StaffService(
+    link = existing_link or StaffService(
         staff_id=staff_id,
         service_id=data.service_id
     )
+    link.is_active = True
 
     db.add(link)
 
     # 5. Сохраняем изменения
     try:
         db.commit()
-    except IntegrityError:
+    except IntegrityError as exc:
         db.rollback()
+        if getattr(getattr(exc, "orig", None), "sqlstate", None) in ("P0001", "40P01", "40001"):
+            raise database_conflict(exc) from exc
         raise HTTPException(
             status_code=409,
             detail="Не удалось создать назначение: конфликт данных"
         )
-    except SQLAlchemyError:
+    except SQLAlchemyError as exc:
         db.rollback()
+        if getattr(getattr(exc, "orig", None), "sqlstate", None) in ("P0001", "40P01", "40001"):
+            raise database_conflict(exc) from exc
         raise HTTPException(
             status_code=500,
             detail="Не удалось назначить услугу сотруднику"
@@ -120,7 +126,7 @@ def get_admin_staff_services(
             StaffService,
             StaffService.service_id == Service.id
         )
-        .where(StaffService.staff_id == staff_id)
+        .where(StaffService.staff_id == staff_id, StaffService.is_active.is_(True))
         .order_by(Service.id)
     ).all()
 
@@ -159,7 +165,9 @@ def delete_admin_staff_service(
         select(TrainingSession.id)
         .where(
             TrainingSession.staff_id == staff_id,
-            TrainingSession.service_id == service_id
+            TrainingSession.service_id == service_id,
+            TrainingSession.status == 'open',
+            TrainingSession.ends_at > func.clock_timestamp()
         )
         .limit(1)
     )
@@ -175,18 +183,22 @@ def delete_admin_staff_service(
         )
 
     # 3. Удаляем назначение
-    db.delete(link)
+    link.is_active = False
 
     try:
         db.commit()
-    except IntegrityError:
+    except IntegrityError as exc:
         db.rollback()
+        if getattr(getattr(exc, "orig", None), "sqlstate", None) in ("P0001", "40P01", "40001"):
+            raise database_conflict(exc) from exc
         raise HTTPException(
             status_code=409,
             detail="Нельзя удалить назначение: имеются связанные занятия"
         )
-    except SQLAlchemyError:
+    except SQLAlchemyError as exc:
         db.rollback()
+        if getattr(getattr(exc, "orig", None), "sqlstate", None) in ("P0001", "40P01", "40001"):
+            raise database_conflict(exc) from exc
         raise HTTPException(
             status_code=500,
             detail="Не удалось удалить назначение услуги"

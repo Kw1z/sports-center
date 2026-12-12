@@ -1,6 +1,6 @@
 """Create synthetic portal fixtures in an explicitly isolated localhost PostgreSQL.
 
-Historical bookings require owner-only trigger suspension in ONE transaction.
+Historical bookings use the owner-only import context in ONE transaction.
 Never run this against a user database. No secrets are printed or stored in Git.
 """
 import json
@@ -34,9 +34,9 @@ def create_fixtures():
     password = secrets.token_urlsafe(24)
     fixture = {'accounts': {}, 'service_name': 'Staff portal fixture ' + suffix}
     with engine.begin() as conn:
-        # SET LOCAL automatically expires, including on rollback. Only synthetic
-        # inserts below bypass the "future booking" rule to model historical data.
-        conn.execute(text('SET LOCAL session_replication_role = replica'))
+        # Owner-only context expires on commit/rollback; CHECK, FK and exclusion
+        # constraints remain enabled throughout historical fixture creation.
+        conn.execute(text("SET LOCAL bluepulse.history_import = 'on'"))
         for role in ('staff', 'other_staff', 'empty_staff', 'inactive_staff', 'client', 'other_client', 'admin'):
             email = f'{role}.{suffix}@example.com'
             user_id = conn.scalar(text('INSERT INTO users(role_id,full_name,email,password_hash) '
@@ -67,6 +67,22 @@ def create_fixtures():
                 {'client':fixture['client_id' if staff=='staff' else 'other_client_id'],'lesson':lesson,'service':service})
             fixture['booking' if key=='past' else key+'_booking'] = booking
         fixture.update(service_id=service, room_id=room)
+        # Dedicated multi-role UI scenarios; dates never collide with existing fixtures.
+        for key, days, assigned in [('ui_correction', -8, fixture['staff_id']), ('ui_nostaff', -10, None)]:
+            target_service = service
+            if assigned is None:
+                target_service = conn.scalar(text("INSERT INTO services(code,name,booking_type,duration_minutes,requires_staff,price,currency_code) "
+                    "VALUES (:code,:name,'group',60,false,100,'RUB') RETURNING id"),
+                    {'code':'self_'+suffix, 'name':'Self service fixture '+suffix})
+            start = datetime.now(timezone.utc) + timedelta(days=days)
+            lesson = conn.scalar(text("INSERT INTO sessions(service_id,room_id,staff_id,starts_at,ends_at,capacity,status) "
+                "VALUES (:service,:room,:staff,:start,:end,2,'open') RETURNING id"),
+                {'service':target_service,'room':room,'staff':assigned,'start':start,'end':start+timedelta(hours=1)})
+            booking = conn.scalar(text("INSERT INTO bookings(client_id,session_id,service_id,price_at_booking,currency_at_booking) "
+                "VALUES (:client,:lesson,:service,100,'RUB') RETURNING id"),
+                {'client':fixture['client_id'],'lesson':lesson,'service':target_service})
+            fixture[key] = lesson
+            fixture[key+'_booking'] = booking
     engine.dispose()
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(fixture), encoding='utf-8')

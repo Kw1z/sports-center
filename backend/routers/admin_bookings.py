@@ -1,3 +1,4 @@
+from business import database_conflict
 from validation import IntId, BigId
 from datetime import datetime, timezone
 from fastapi import APIRouter, HTTPException, Depends
@@ -103,8 +104,10 @@ def cancel_admin_booking(
     try:
         db.commit()
         db.refresh(booking)
-    except SQLAlchemyError:
+    except SQLAlchemyError as exc:
         db.rollback()
+        if getattr(getattr(exc, "orig", None), "sqlstate", None) in ("P0001", "40P01", "40001"):
+            raise database_conflict(exc) from exc
         raise HTTPException(
             status_code=500,
             detail="Не удалось отменить бронирование"

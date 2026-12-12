@@ -1,3 +1,4 @@
+from business import database_conflict
 from validation import IntId, BigId
 from uuid import uuid4
 from datetime import datetime, timezone
@@ -79,8 +80,10 @@ def create_admin_room(
     try:
         db.commit()
         db.refresh(room)
-    except IntegrityError:
+    except IntegrityError as exc:
         db.rollback()
+        if getattr(getattr(exc, "orig", None), "sqlstate", None) in ("P0001", "40P01", "40001"):
+            raise database_conflict(exc) from exc
         raise HTTPException(
             status_code=409,
             detail="Не удалось создать зал"
@@ -118,7 +121,8 @@ def update_room_capacity(
         select(TrainingSession.id)
         .where(
             TrainingSession.room_id == room.id,
-            TrainingSession.status != "cancelled",
+            TrainingSession.status == "open",
+            TrainingSession.ends_at > datetime.now(timezone.utc),
             TrainingSession.capacity > data.max_capacity
         )
         .limit(1)
@@ -140,8 +144,10 @@ def update_room_capacity(
     try:
         db.commit()
         db.refresh(room)
-    except SQLAlchemyError:
+    except SQLAlchemyError as exc:
         db.rollback()
+        if getattr(getattr(exc, "orig", None), "sqlstate", None) in ("P0001", "40P01", "40001"):
+            raise database_conflict(exc) from exc
         raise HTTPException(
             status_code=500,
             detail="Не удалось изменить вместимость зала"
@@ -178,11 +184,12 @@ def update_room_name(
         if not changes["name"]:
             raise HTTPException(422, "Название не может быть пустым")
     if "max_capacity" in changes and db.scalar(select(TrainingSession.id).where(
-        TrainingSession.room_id == room_id, TrainingSession.status != "cancelled",
+        TrainingSession.room_id == room_id, TrainingSession.status == "open",
+            TrainingSession.ends_at > datetime.now(timezone.utc),
         TrainingSession.capacity > changes["max_capacity"]).limit(1)) is not None:
         raise HTTPException(409, "Вместимость меньше вместимости существующего занятия")
     if changes.get("is_active") is False and db.scalar(select(TrainingSession.id).where(
-        TrainingSession.room_id == room_id, TrainingSession.status.in_(["draft", "open"]),
+        TrainingSession.room_id == room_id, TrainingSession.status.in_(["open"]),
         TrainingSession.ends_at > datetime.now(timezone.utc)).limit(1)) is not None:
         raise HTTPException(409, "В зале запланированы занятия")
     for key, value in changes.items():
@@ -192,8 +199,10 @@ def update_room_name(
     try:
         db.commit()
         db.refresh(room)
-    except SQLAlchemyError:
+    except SQLAlchemyError as exc:
         db.rollback()
+        if getattr(getattr(exc, "orig", None), "sqlstate", None) in ("P0001", "40P01", "40001"):
+            raise database_conflict(exc) from exc
         raise HTTPException(
             status_code=500,
             detail="Не удалось изменить название зала"
@@ -233,7 +242,7 @@ def update_room_status(
             .where(
                 TrainingSession.room_id == room.id,
                 TrainingSession.status.in_(
-                    ["draft", "open"]
+                    ["open"]
                 ),
                 TrainingSession.ends_at
                 > datetime.now(timezone.utc)
@@ -257,8 +266,10 @@ def update_room_status(
     try:
         db.commit()
         db.refresh(room)
-    except SQLAlchemyError:
+    except SQLAlchemyError as exc:
         db.rollback()
+        if getattr(getattr(exc, "orig", None), "sqlstate", None) in ("P0001", "40P01", "40001"):
+            raise database_conflict(exc) from exc
         raise HTTPException(
             status_code=500,
             detail="Не удалось изменить статус зала"
@@ -308,8 +319,10 @@ def delete_admin_room(
 
     try:
         db.commit()
-    except IntegrityError:
+    except IntegrityError as exc:
         db.rollback()
+        if getattr(getattr(exc, "orig", None), "sqlstate", None) in ("P0001", "40P01", "40001"):
+            raise database_conflict(exc) from exc
         raise HTTPException(
             status_code=409,
             detail="Нельзя удалить зал: к нему привязаны занятия"

@@ -1,3 +1,4 @@
+from business import database_conflict
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from pydantic import ValidationError
 from sqlalchemy import select
@@ -18,6 +19,8 @@ def commit(db, new_file=None):
         db.commit()
     except SQLAlchemyError as exc:
         db.rollback()
+        if getattr(getattr(exc, "orig", None), "sqlstate", None) in ("P0001", "40P01", "40001"):
+            raise database_conflict(exc) from exc
         if new_file:
             new_file.unlink(missing_ok=True)
         raise HTTPException(409 if isinstance(exc, IntegrityError) else 503,
