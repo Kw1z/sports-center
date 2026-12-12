@@ -1,4 +1,5 @@
-import { ActionMenu } from "../../../shared/ui/ActionMenu";
+import {clubFormat,clubWallDate,clubFromInput,clubTimeZone,clubDayKey} from "../../../shared/lib/clubTime";
+import {LessonAttendanceDialog as LessonDialog} from "../../../shared/ui/LessonAttendanceDialog";
 import { currentWeekStart } from "../../../shared/lib/week";
 import { MediaImage } from "../../../shared/ui/MediaImage";
 import { useContext, useEffect, useState, type FormEvent } from "react";
@@ -16,10 +17,6 @@ import {
   Card,
   CardContent,
   Container,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
   Drawer,
   IconButton,
   LinearProgress,
@@ -34,7 +31,6 @@ import {
   staffRequest,
   type ScheduleSummary,
   type Lesson,
-  type LessonDetail,
   type StaffProfile,
 } from "../../../shared/api/staff";
 import MenuIcon from "@mui/icons-material/Menu";
@@ -54,7 +50,7 @@ const names: Record<string, string> = {
   attended: "Посетил",
   no_show: "Не явился",
 };
-const when = (date: string) => new Date(date).toLocaleString("ru-RU");
+const when = (date: string) => clubFormat(date);
 const message = (error: unknown) =>
   error instanceof Error ? error.message : "Не удалось выполнить операцию";
 
@@ -139,7 +135,8 @@ export function StaffLayout() {
   );
 }
 
-function useRemote<T>(path: string) {
+function useRemote<T>(path: string, refreshKey='') {
+  const key=path+'|'+refreshKey;
   const [result, setResult] = useState<{
     path: string;
     data?: T;
@@ -151,20 +148,20 @@ function useRemote<T>(path: string) {
     staffRequest<T>(path)
       .then((value) => {
         if (alive) {
-          setResult({ path, data: value });
+          setResult({ path:key, data: value });
         }
       })
       .catch((e) => {
-        if (alive) setResult({ path, error: message(e) });
+        if (alive) setResult({ path:key, error: message(e) });
       });
     return () => {
       alive = false;
     };
-  }, [path, version]);
+  }, [path, key, version]);
   // Never show the previous period's data while a different period is loading.
   return {
-    data: result?.path === path ? result.data : undefined,
-    error: result?.path === path ? result.error : undefined,
+    data: result?.path === key ? result.data : undefined,
+    error: result?.path === key ? result.error : undefined,
     reload: () => setVersion((v) => v + 1),
   };
 }
@@ -238,6 +235,7 @@ function LessonCards({
                   }}
                 />
                 <Typography variant="h6">{lesson.service_name}</Typography>
+                {!!lesson.pending_attendance&&<Alert severity="warning">Ожидает учёта посещаемости: {lesson.pending_attendance}</Alert>}
                 <Typography>
                   {when(lesson.starts_at)} — {when(lesson.ends_at)}
                 </Typography>
@@ -288,24 +286,32 @@ function Period({
 }
 const periodQuery = (start: string, end: string) => {
   const p = new URLSearchParams();
-  if (start) p.set("starts_from", new Date(start + "T00:00:00").toISOString());
-  if (end) p.set("starts_before", new Date(end + "T00:00:00").toISOString());
+  if (start) p.set("starts_from", clubFromInput(start + "T00:00").toISOString());
+  if (end) p.set("starts_before", clubFromInput(end + "T00:00").toISOString());
   return p.size ? "?" + p : "";
 };
 
 export function StaffSchedule() {
+  const now=useNow();
+  const [periodMode,setPeriodMode]=useState<'week'|'day'|'custom'>('week');
   const location = useLocation();
   const {
     data: summary,
     error: summaryError,
     reload: reloadSummary,
-  } = useRemote<ScheduleSummary>("/schedule-summary");
-  const [start, setStart] = useState(() =>
-    dateKey(currentWeekStart(new Date())),
+  } = useRemote<ScheduleSummary>("/schedule-summary",clubDayKey(now));
+  const [storedStart, setStoredStart] = useState(() =>
+    dateKey(currentWeekStart(clubWallDate())),
   );
-  const [end, setEnd] = useState(() =>
-    dateKey(currentWeekStart(new Date(), 1)),
+  const [storedEnd, setStoredEnd] = useState(() =>
+    dateKey(currentWeekStart(clubWallDate(), 1)),
   );
+  const today=clubWallDate(now),tomorrow=clubWallDate(now);
+  tomorrow.setDate(tomorrow.getDate()+1);
+  const start=periodMode==='week'?dateKey(currentWeekStart(today)):periodMode==='day'?dateKey(today):storedStart;
+  const end=periodMode==='week'?dateKey(currentWeekStart(today,1)):periodMode==='day'?dateKey(tomorrow):storedEnd;
+  function setStart(value:string){setPeriodMode('custom');setStoredStart(value);}
+  function setEnd(value:string){setPeriodMode('custom');setStoredEnd(value);}
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("all");
   const { data, error, reload } = useRemote<Lesson[]>(
@@ -315,9 +321,8 @@ export function StaffSchedule() {
     const value = Number(new URLSearchParams(location.search).get("lesson"));
     return value > 0 ? value : null;
   });
-  const now = useNow();
   const calendarStart = currentWeekStart(
-    start ? new Date(start + "T00:00:00") : new Date(now),
+    start ? new Date(start + "T00:00:00") : clubWallDate(now),
   );
   const days = Array.from({ length: 7 }, (_, i) => {
     const date = new Date(calendarStart);
@@ -337,7 +342,7 @@ export function StaffSchedule() {
   }
   function selectWeek(offset = 0) {
     const first = currentWeekStart(
-      start ? new Date(start + "T00:00:00") : new Date(now),
+      start ? new Date(start + "T00:00:00") : clubWallDate(now),
       offset,
     );
     const next = new Date(first);
@@ -360,6 +365,7 @@ export function StaffSchedule() {
       <Typography component="h1" variant="h4">
         Моё расписание
       </Typography>
+      <Typography>Часовой пояс клуба: {clubTimeZone()}</Typography>
       {summary && (
         <Metrics
           items={[
@@ -372,11 +378,10 @@ export function StaffSchedule() {
       {summaryError && <Alert severity="error">{summaryError}</Alert>}
       <Stack direction="row" sx={{ gap: 1, mt: 2, flexWrap: "wrap" }}>
         <Button onClick={() => selectWeek(-1)}>Предыдущая неделя</Button>
-        <Button onClick={() => selectDay(new Date(now))}>Сегодня</Button>
+        <Button onClick={() => setPeriodMode('day')}>Сегодня</Button>
         <Button
           onClick={() => {
-            setStart(dateKey(currentWeekStart(new Date(now))));
-            setEnd(dateKey(currentWeekStart(new Date(now), 1)));
+            setPeriodMode('week');
           }}
         >
           Текущая неделя
@@ -489,114 +494,6 @@ export function StaffSchedule() {
         />
       )}
     </>
-  );
-}
-function LessonDialog({ id, close }: { id: number; close: () => void }) {
-  const { data, error, reload } = useRemote<LessonDetail>(`/lessons/${id}`);
-  const [failure, setFailure] = useState("");
-  const [busy, setBusy] = useState(false);
-  const now = useNow();
-  async function mutate(path: string, method: string, value?: unknown) {
-    setBusy(true);
-    setFailure("");
-    try {
-      await staffRequest(path, method, value);
-      reload();
-    } catch (e) {
-      setFailure(message(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-  const canMark =
-    data?.lesson.status === "open" &&
-    new Date(data.lesson.starts_at).getTime() <= now;
-  const canComplete =
-    data?.lesson.status === "open" &&
-    new Date(data.lesson.ends_at).getTime() <= now &&
-    data.participants.every((p) => p.status !== "reserved");
-  return (
-    <Dialog open onClose={busy ? undefined : close} fullWidth maxWidth="md">
-      <DialogTitle>Занятие {data?.lesson.service_name}</DialogTitle>
-      <DialogContent>
-        {(error || failure) && (
-          <Alert severity="error">{error || failure}</Alert>
-        )}
-        {data && (
-          <>
-            <Typography>
-              {when(data.lesson.starts_at)} · {data.lesson.room_name} ·{" "}
-              {names[data.lesson.status]}
-            </Typography>
-            <Typography variant="h6" sx={{ my: 2 }}>
-              Участники
-            </Typography>
-            {!data.participants.length && <Typography>Записей нет</Typography>}
-            <Stack sx={{ gap: 2 }}>
-              {data.participants.map((p) => (
-                <Stack
-                  key={p.booking_id}
-                  direction="row"
-                  sx={{ gap: 1, flexWrap: "wrap", alignItems: "center" }}
-                >
-                  <Typography
-                    sx={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}
-                  >
-                    {p.full_name} · {names[p.status]}
-                  </Typography>
-                  {p.status === "reserved" && canMark && (
-                    <>
-                      <ActionMenu
-                        label={p.full_name}
-                        disabled={busy}
-                        items={[
-                          {
-                            label: "Посетил",
-                            icon: "check",
-                            onSelect: () =>
-                              void mutate(
-                                `/lessons/${id}/bookings/${p.booking_id}/attendance`,
-                                "PATCH",
-                                { status: "attended" },
-                              ),
-                          },
-                          {
-                            label: "Не явился",
-                            icon: "cancel",
-                            onSelect: () =>
-                              void mutate(
-                                `/lessons/${id}/bookings/${p.booking_id}/attendance`,
-                                "PATCH",
-                                { status: "no_show" },
-                              ),
-                            danger: true,
-                          },
-                        ]}
-                      />
-                    </>
-                  )}
-                </Stack>
-              ))}
-            </Stack>
-            <Alert severity="info" sx={{ mt: 2 }}>
-              Итоговые отметки необратимы. Завершение доступно после окончания
-              занятия и отметки всех участников.
-            </Alert>
-          </>
-        )}
-      </DialogContent>
-      <DialogActions>
-        <Button
-          disabled={busy || !canComplete}
-          onClick={() => mutate(`/lessons/${id}/complete`, "POST")}
-        >
-          Завершить занятие
-        </Button>
-        <Button disabled={busy} onClick={close}>
-          Закрыть
-        </Button>
-      </DialogActions>
-    </Dialog>
   );
 }
 export function StaffProfilePage() {

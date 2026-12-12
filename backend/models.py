@@ -152,6 +152,7 @@ class Service(Base):
 # 5. Связи сотрудников с услугами
 class StaffService(Base):
     __tablename__ = "staff_services"
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
 
     staff_id: Mapped[int] = mapped_column(
         Integer,
@@ -251,6 +252,8 @@ class Session(Base):
 # 8. Бронирования
 class Booking(Base):
     __tablename__ = "bookings"
+    starts_at_booking: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    ends_at_booking: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     __table_args__ = (
         ForeignKeyConstraint(

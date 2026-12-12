@@ -52,6 +52,10 @@ export type AdminStaff = {
 
 // Занятие
 export type AdminSession = {
+  booking_available?: boolean;
+  requires_staff_replacement?: boolean;
+  trainer_available?: boolean;
+  pending_attendance?: number;
   service_image_url?: string | null;
   staff_photo_url?: string | null;
   id: number;

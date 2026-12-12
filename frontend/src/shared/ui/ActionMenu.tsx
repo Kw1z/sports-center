@@ -44,6 +44,7 @@ export function ActionMenu({
 }) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const id = useId();
+  const orderedItems = [...items.filter(item=>!item.danger), ...items.filter(item=>item.danger)];
   return (
     <>
       <IconButton
@@ -68,9 +69,9 @@ export function ActionMenu({
           paper: { sx: { minWidth: 210, maxWidth: "calc(100vw - 32px)" } },
         }}
       >
-        {items.map((item, index) => (
+        {orderedItems.map((item, index) => (
           <Fragment key={item.label}>
-            {item.danger && (index === 0 || !items[index - 1].danger) && (
+            {item.danger && (index === 0 || !orderedItems[index - 1].danger) && (
               <Divider />
             )}
             <MenuItem

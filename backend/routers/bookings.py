@@ -1,7 +1,7 @@
 from validation import IntId, BigId
 from datetime import datetime, timezone
 from fastapi import APIRouter, HTTPException, Depends
-from sqlalchemy import select, func
+from sqlalchemy import select, func, text
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.orm import Session
 from models import Role, User, Service, Room, Staff, Booking, Session as TrainingSession
@@ -48,6 +48,10 @@ def create_booking(
             status_code=404,
             detail="Занятие не найдено"
         )
+
+    from sqlalchemy import text
+    if not db.scalar(text('SELECT session_bookable(:id)'), {'id': training.id}):
+        raise HTTPException(409, 'Запись приостановлена: занятие или назначенный ресурс недоступны')
 
     # 3. Проверяем доступность занятия
     if (
@@ -168,8 +172,8 @@ def get_my_bookings(
             Room.name.label("room_name"),
             Staff.display_name.label("staff_name"),
             Staff.photo_url.label("staff_photo_url"),
-            TrainingSession.starts_at,
-            TrainingSession.ends_at,
+            func.coalesce(Booking.starts_at_booking, TrainingSession.starts_at).label('starts_at'),
+            func.coalesce(Booking.ends_at_booking, TrainingSession.ends_at).label('ends_at'),
             TrainingSession.status,
         )
         .join(TrainingSession, TrainingSession.id == Booking.session_id)
@@ -180,10 +184,16 @@ def get_my_bookings(
         .order_by(Booking.booked_at.desc())
     ).mappings().all()
 
+    events = db.execute(text("SELECT session_id,booking_id,kind,created_at FROM business_events "
+        "WHERE session_id IN (SELECT session_id FROM bookings WHERE client_id=:client) ORDER BY id"),
+        {'client': current_user.id}).mappings().all()
     return [
         MyBookingResponse(
             **BookingResponse.model_validate(row[Booking]).model_dump(),
             session=BookedSessionSummary.model_validate(row),
+            changes=[{'kind': e['kind'], 'created_at': e['created_at']} for e in events
+                if e['session_id'] == row[Booking].session_id and
+                (e['kind'] == 'resources' or e['booking_id'] == row[Booking].id)],
         )
         for row in rows
     ]

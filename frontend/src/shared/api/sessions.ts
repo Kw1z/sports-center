@@ -1,5 +1,6 @@
 
 export type TrainingSession = {
+  booking_available?: boolean;
   service_image_url?: string | null;
   staff_photo_url?: string | null;
   id: number;

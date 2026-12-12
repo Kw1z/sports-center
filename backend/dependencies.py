@@ -1,6 +1,6 @@
-from fastapi import HTTPException, Depends
+from fastapi import HTTPException, Depends, Request
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
-from sqlalchemy import select
+from sqlalchemy import select, text, event
 from sqlalchemy.orm import Session
 from jwt.exceptions import InvalidTokenError
 from database import engine
@@ -8,8 +8,11 @@ from models import Role, User, Staff
 from security import decode_access_token
 
 
-def get_db():
+def get_db(request: Request):
     with Session(engine) as db:
+        if request.method in ('POST', 'PATCH', 'PUT', 'DELETE'):
+            db.execute(text('SELECT pg_advisory_xact_lock(768349211)'))
+        event.listen(db, 'after_commit', lambda _db: setattr(request.state, 'committed', True))
         yield db
 
 
@@ -58,6 +61,7 @@ def get_current_user(
         or payload["ver"] != user.token_version):
         raise auth_error
 
+    db.execute(text("SELECT set_config('bluepulse.actor_id', :actor, true)"), {'actor': str(user.id)})
     return user
 
 

@@ -1,3 +1,4 @@
+from business import database_conflict
 from media import remove_unused
 from validation import IntId, BigId
 from fastapi import APIRouter, HTTPException, Depends
@@ -67,8 +68,10 @@ def create_service(
     try:
         db.commit()
         db.refresh(service)
-    except IntegrityError:
+    except IntegrityError as exc:
         db.rollback()
+        if getattr(getattr(exc, "orig", None), "sqlstate", None) in ("P0001", "40P01", "40001"):
+            raise database_conflict(exc) from exc
         raise HTTPException(
             status_code=409,
             detail="Не удалось создать услугу"
@@ -104,8 +107,10 @@ def update_service_price(
     try:
         db.commit()
         db.refresh(service)
-    except SQLAlchemyError:
+    except SQLAlchemyError as exc:
         db.rollback()
+        if getattr(getattr(exc, "orig", None), "sqlstate", None) in ("P0001", "40P01", "40001"):
+            raise database_conflict(exc) from exc
         raise HTTPException(
             status_code=500,
             detail="Не удалось обновить цену услуги"
@@ -141,8 +146,10 @@ def update_service_status(
     try:
         db.commit()
         db.refresh(service)
-    except SQLAlchemyError:
+    except SQLAlchemyError as exc:
         db.rollback()
+        if getattr(getattr(exc, "orig", None), "sqlstate", None) in ("P0001", "40P01", "40001"):
+            raise database_conflict(exc) from exc
         raise HTTPException(
             status_code=500,
             detail="Не удалось изменить статус услуги"
@@ -192,8 +199,10 @@ def update_admin_service_details(
     try:
         db.commit()
         db.refresh(service)
-    except SQLAlchemyError:
+    except SQLAlchemyError as exc:
         db.rollback()
+        if getattr(getattr(exc, "orig", None), "sqlstate", None) in ("P0001", "40P01", "40001"):
+            raise database_conflict(exc) from exc
         raise HTTPException(
             status_code=500,
             detail="Не удалось обновить услугу"
@@ -277,14 +286,18 @@ def delete_admin_service(
 
     try:
         db.commit()
-    except IntegrityError:
+    except IntegrityError as exc:
         db.rollback()
+        if getattr(getattr(exc, "orig", None), "sqlstate", None) in ("P0001", "40P01", "40001"):
+            raise database_conflict(exc) from exc
         raise HTTPException(
             status_code=409,
             detail="Нельзя удалить услугу: имеются связанные записи"
         )
-    except SQLAlchemyError:
+    except SQLAlchemyError as exc:
         db.rollback()
+        if getattr(getattr(exc, "orig", None), "sqlstate", None) in ("P0001", "40P01", "40001"):
+            raise database_conflict(exc) from exc
         raise HTTPException(
             status_code=500,
             detail="Не удалось удалить услугу"

@@ -1,3 +1,4 @@
+import {clubDayKey,clubFromInput,clubTimeZone,clubFormat} from "../../../shared/lib/clubTime";
 import { useEffect, useState, type FormEvent } from "react";
 import {
   Box,
@@ -43,13 +44,7 @@ const inputSx = {
 // Подпись над полем формы
 
 // Дата в формате YYYY-MM-DD для <input type="date">
-const todayIso = () => {
-  const now = new Date();
-
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(
-    now.getDate()
-  ).padStart(2, "0")}`;
-};
+const todayIso = () => clubDayKey();
 
 type FormState = {
   serviceId: number | "";
@@ -183,7 +178,8 @@ export const AdminCreateSessionPage = () => {
       return "";
     }
 
-    const start = new Date(`${form.date}T${form.startTime}`);
+    let start:Date;
+    try {start=clubFromInput(`${form.date}T${form.startTime}`);} catch {return '';}
 
     if (Number.isNaN(start.getTime())) {
       return "";
@@ -193,9 +189,7 @@ export const AdminCreateSessionPage = () => {
       start.getTime() + selectedService.duration_minutes * 60000
     );
 
-    return `${String(end.getHours()).padStart(2, "0")}:${String(
-      end.getMinutes()
-    ).padStart(2, "0")}`;
+    return clubFormat(end,{hour:'2-digit',minute:'2-digit'});
   })();
 
   const handleChange = <K extends keyof FormState>(field: K, value: FormState[K]) => {
@@ -204,6 +198,7 @@ export const AdminCreateSessionPage = () => {
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    const saveDraft=(event.nativeEvent as SubmitEvent).submitter?.getAttribute('data-status')==='draft';
     setFormError("");
 
     // Клиентская валидация — конфликты всё равно проверяет сервер
@@ -221,19 +216,20 @@ export const AdminCreateSessionPage = () => {
 
     const selectedRoom = rooms.find((room) => room.id === form.roomId);
 
-    if (selectedRoom && capacity > selectedRoom.max_capacity) {
+    if (!saveDraft && selectedRoom && capacity > selectedRoom.max_capacity) {
       setFormError(
         `Вместимость зала «${selectedRoom.name}» — не более ${selectedRoom.max_capacity} мест`
       );
       return;
     }
 
-    if (selectedService?.requires_staff && !form.staffId) {
+    if (!saveDraft && selectedService?.requires_staff && !form.staffId) {
       setFormError("Для этой услуги необходимо назначить сотрудника");
       return;
     }
 
-    const startsAt = new Date(`${form.date}T${form.startTime}`);
+    let startsAt:Date;
+    try {startsAt=clubFromInput(`${form.date}T${form.startTime}`);} catch(e) {setFormError((e as Error).message);return;}
 
     if (Number.isNaN(startsAt.getTime())) {
       setFormError("Проверьте дату и время начала");
@@ -254,7 +250,7 @@ export const AdminCreateSessionPage = () => {
         starts_at: startsAt.toISOString(),
         ends_at: endsAt.toISOString(),
         capacity,
-        status: "open",
+        status: saveDraft?"draft":"open",
       });
 
       // После создания возвращаемся к списку сеансов
@@ -507,9 +503,13 @@ export const AdminCreateSessionPage = () => {
                   sx={inputSx}
                 />
               </Box>
+              <Box><Typography>Часовой пояс: {clubTimeZone()}</Typography>
+                <Button type="submit" data-status="draft" disabled={isSubmitting}>Сохранить черновик</Button>
+              </Box>
               <Box sx={{ display: "flex", alignItems: "flex-end" }}>
                 <Button
                   type="submit"
+                  data-status="open"
                   fullWidth
                   disabled={isSubmitting}
                   sx={{
@@ -528,7 +528,7 @@ export const AdminCreateSessionPage = () => {
                     },
                   }}
                 >
-                  {isSubmitting ? "Сохраняем..." : "Сохранить сеанс"}
+                  {isSubmitting ? "Сохраняем..." : "Опубликовать"}
                 </Button>
               </Box>
             </Box>

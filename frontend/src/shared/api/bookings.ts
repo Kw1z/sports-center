@@ -16,6 +16,9 @@ export type BookedSessionSummary = {
 
 // Тип данных бронирования, получаемый от backend
 export type Booking = {
+  starts_at_booking?: string | null;
+  ends_at_booking?: string | null;
+  changes?: {kind:string;created_at:string}[];
   id: number;
   client_id: number;
   session_id: number;

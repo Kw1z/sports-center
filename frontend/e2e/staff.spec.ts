@@ -184,12 +184,29 @@ test("admin service details, activation and guarded delete are functional", asyn
     row.getByText("Описание сохранено через Playwright", { exact: true }),
   ).toBeVisible();
   await row.getByRole("button", { name: /^Действия:/ }).click();
+  const conflict = page.waitForResponse(r=>r.url().endsWith(`/api/admin/services/${fixture().service_id}/status`)&&r.status()===409);
   await page.getByRole("menuitem", { name: "Отключить", exact: true }).click();
-  await row.getByRole("button", { name: /^Действия:/ }).click();
+  await conflict;
+  await expect(row.getByRole('alert')).toContainText('опубликованные занятия');
+  // Activation remains available for an unused service; published obligations block disable.
+  const headers={Authorization:`Bearer ${await page.evaluate(()=>sessionStorage.getItem('bluepulse_token'))}`};
+  const suffix=Date.now();
+  const unused=await page.request.post('/api/admin/services',{headers,data:{code:`toggle_${suffix}`,name:`Toggle ${suffix}`,booking_type:'group',duration_minutes:60,requires_staff:false,price:100,currency_code:'RUB'}});
+  expect(unused.status()).toBe(201);
+  const unusedService=await unused.json();
+  await page.reload();
+  const toggleRow=page.getByText(`Toggle ${suffix}`,{exact:true}).locator('..').locator('..');
+  await toggleRow.getByRole('button',{name:/^Действия:/}).click();
+  const disabled=page.waitForResponse(r=>r.url().endsWith(`/api/admin/services/${unusedService.id}/status`)&&r.status()===200);
+  await page.getByRole('menuitem',{name:'Отключить',exact:true}).click();
+  await disabled;
+  await toggleRow.getByRole('button',{name:/^Действия:/}).click();
   await expect(
     page.getByRole("menuitem", { name: "Включить", exact: true }),
   ).toBeEnabled();
+  const enabled=page.waitForResponse(r=>r.url().endsWith(`/api/admin/services/${unusedService.id}/status`)&&r.status()===200);
   await page.getByRole("menuitem", { name: "Включить", exact: true }).click();
+  await enabled;
   await row.getByRole("button", { name: /^Действия:/ }).click();
   await page.getByRole("menuitem", { name: "Удалить", exact: true }).click();
   await page.getByRole("button", { name: "Подтвердить удаление" }).click();

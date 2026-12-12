@@ -10,6 +10,12 @@ from sqlalchemy.exc import SQLAlchemyError
 from database import engine
 from media import UPLOAD_DIR
 from routers import staff_portal
+from routers import admin_attendance
+from business import database_conflict
+from sqlalchemy.exc import DBAPIError
+import os
+from zoneinfo import ZoneInfo
+from business_retry import BusinessRetryMiddleware
 from routers import (
     admin_bookings,
     admin_dashboard,
@@ -31,6 +37,7 @@ from routers import (
 
 @asynccontextmanager
 async def lifespan(_app):
+    ZoneInfo(os.getenv('CLUB_TIMEZONE','Europe/Moscow'))
     with engine.connect() as conn:
         privileged = conn.execute(text("SELECT rolsuper, rolcreatedb, rolcreaterole FROM pg_roles WHERE rolname=current_user")).one()
         if any(privileged):
@@ -39,6 +46,9 @@ async def lifespan(_app):
             conn.execute(text("SELECT token_version FROM public.users LIMIT 0"))
             conn.execute(text("SELECT key_hash FROM public.login_attempts LIMIT 0"))
             conn.execute(text("SELECT image_url FROM public.services LIMIT 0"))
+            conn.execute(text("SELECT is_active FROM public.staff_services LIMIT 0"))
+            conn.execute(text("SELECT starts_at_booking FROM public.bookings LIMIT 0"))
+            conn.execute(text("SELECT version FROM public.schema_migrations WHERE version='008_monotonic_auth_version.sql'")).scalar_one()
         except SQLAlchemyError as exc:
             raise RuntimeError("Схема БД не обновлена. Выполните provision_db.py перед запуском backend") from exc
     yield
@@ -50,6 +60,19 @@ app = FastAPI(
     description="Backend спортивного центра BluePulse",
     version="0.2.0",
 )
+app.include_router(admin_attendance.router)
+app.add_middleware(BusinessRetryMiddleware)
+
+
+@app.exception_handler(DBAPIError)
+async def database_error(_request, exc):
+    error = database_conflict(exc)
+    return JSONResponse(status_code=error.status_code, content={'detail': error.detail}, headers=error.headers)
+
+
+@app.get('/api/config')
+def business_config():
+    return {'club_timezone': os.getenv('CLUB_TIMEZONE', 'Europe/Moscow')}
 
 
 @app.exception_handler(RequestValidationError)

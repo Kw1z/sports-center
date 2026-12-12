@@ -1,6 +1,6 @@
 from validation import IntId, BigId
 from fastapi import APIRouter, HTTPException, Depends
-from sqlalchemy import select
+from sqlalchemy import select, func
 from sqlalchemy.orm import Session
 from models import Service, Staff
 from schemas import ServiceResponse, TrainerResponse
@@ -55,6 +55,7 @@ def get_trainers(
         select(Staff)
         .where(
             Staff.is_active.is_(True),
+            func.staff_available(Staff.id),
             Staff.code.is_not(None),
             Staff.direction.is_not(None),
             Staff.specialization.is_not(None),

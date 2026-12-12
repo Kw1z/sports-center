@@ -1,3 +1,4 @@
+from business import database_conflict
 from validation import IntId, BigId
 from datetime import datetime, timezone
 from fastapi import APIRouter, HTTPException, Depends
@@ -53,7 +54,7 @@ def create_admin_session(
     # 1. Проверяем время занятия
     now = datetime.now(timezone.utc)
 
-    if data.starts_at <= now:
+    if data.status != "draft" and data.starts_at <= now:
         raise HTTPException(
             status_code=422,
             detail="Начало занятия должно быть в будущем"
@@ -74,7 +75,7 @@ def create_admin_session(
             detail="Услуга не найдена"
         )
 
-    if not service.is_active:
+    if data.status != "draft" and not service.is_active:
         raise HTTPException(
             status_code=409,
             detail="Нельзя создать занятие для неактивной услуги"
@@ -100,17 +101,18 @@ def create_admin_session(
             detail="Зал не найден"
         )
 
-    if not room.is_active:
+    if data.status != "draft" and not room.is_active:
         raise HTTPException(
             status_code=409,
             detail="Нельзя использовать неактивный зал"
         )
 
-    validate_session_capacity(service, room, data.capacity)
+    if data.status != "draft":
+        validate_session_capacity(service, room, data.capacity)
 
     # 5. Проверяем сотрудника
     if data.staff_id is None:
-        if service.requires_staff:
+        if data.status != "draft" and service.requires_staff:
             raise HTTPException(
                 status_code=422,
                 detail="Для этой услуги необходимо назначить сотрудника"
@@ -124,7 +126,7 @@ def create_admin_session(
                 detail="Сотрудник не найден"
             )
 
-        if not employee.is_active:
+        if data.status != "draft" and not employee.is_active:
             raise HTTPException(
                 status_code=409,
                 detail="Нельзя назначить неактивного сотрудника"
@@ -135,7 +137,7 @@ def create_admin_session(
             (data.staff_id, data.service_id)
         )
 
-        if assignment is None:
+        if assignment is None or (data.status != "draft" and not assignment.is_active):
             raise HTTPException(
                 status_code=422,
                 detail="Сотруднику не назначена выбранная услуга"
@@ -159,8 +161,10 @@ def create_admin_session(
     try:
         db.commit()
         db.refresh(new_session)
-    except IntegrityError:
+    except IntegrityError as exc:
         db.rollback()
+        if getattr(getattr(exc, "orig", None), "sqlstate", None) in ("P0001", "40P01", "40001"):
+            raise database_conflict(exc) from exc
         raise HTTPException(
             status_code=409,
             detail=(
@@ -168,8 +172,10 @@ def create_admin_session(
                 "конфликт расписания или ограничений базы данных"
             )
         )
-    except SQLAlchemyError:
+    except SQLAlchemyError as exc:
         db.rollback()
+        if getattr(getattr(exc, "orig", None), "sqlstate", None) in ("P0001", "40P01", "40001"):
+            raise database_conflict(exc) from exc
         raise HTTPException(
             status_code=500,
             detail="Не удалось создать занятие"
@@ -253,14 +259,18 @@ def delete_admin_session(
 
     try:
         db.commit()
-    except IntegrityError:
+    except IntegrityError as exc:
         db.rollback()
+        if getattr(getattr(exc, "orig", None), "sqlstate", None) in ("P0001", "40P01", "40001"):
+            raise database_conflict(exc) from exc
         raise HTTPException(
             status_code=409,
             detail="Нельзя удалить занятие: имеются связанные данные"
         )
-    except SQLAlchemyError:
+    except SQLAlchemyError as exc:
         db.rollback()
+        if getattr(getattr(exc, "orig", None), "sqlstate", None) in ("P0001", "40P01", "40001"):
+            raise database_conflict(exc) from exc
         raise HTTPException(
             status_code=500,
             detail="Не удалось удалить занятие"

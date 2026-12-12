@@ -1,3 +1,4 @@
+from business import database_conflict
 from datetime import datetime, timezone
 from fastapi import APIRouter, HTTPException, Depends, Request
 from sqlalchemy import select, func
@@ -76,6 +77,8 @@ def register_user(
 
     except IntegrityError as exc:
         db.rollback()
+        if getattr(getattr(exc, "orig", None), "sqlstate", None) in ("P0001", "40P01", "40001"):
+            raise database_conflict(exc) from exc
         raise HTTPException(
             status_code=409,
             detail="Не удалось зарегистрировать пользователя"
@@ -270,6 +273,8 @@ def update_my_profile(
 
     except IntegrityError as exc:
         db.rollback()
+        if getattr(getattr(exc, "orig", None), "sqlstate", None) in ("P0001", "40P01", "40001"):
+            raise database_conflict(exc) from exc
         raise HTTPException(
             status_code=409,
             detail="Не удалось сохранить email: возможно, он уже занят"

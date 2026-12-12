@@ -1,6 +1,6 @@
 from fastapi import HTTPException
 from pydantic import AwareDatetime
-from sqlalchemy import select, func
+from sqlalchemy import select, func, case
 from models import Service, Room, Staff, Booking, Session as TrainingSession
 
 
@@ -23,6 +23,7 @@ def sessions_query():
         booked_counts.c.booked_count, 0
     )
 
+    bookable = func.session_bookable(TrainingSession.id)
     return (
         select(
             TrainingSession.id,
@@ -38,11 +39,18 @@ def sessions_query():
             TrainingSession.ends_at,
             TrainingSession.capacity,
             TrainingSession.status,
+            bookable.label('booking_available'),
+            ((TrainingSession.status == 'open') & (TrainingSession.starts_at > func.clock_timestamp()) &
+                TrainingSession.staff_id.is_not(None) & ~func.staff_available(TrainingSession.staff_id)).label('requires_staff_replacement'),
+            ((TrainingSession.staff_id.is_(None)) | func.staff_available(TrainingSession.staff_id)).label('trainer_available'),
+            select(func.count(Booking.id)).where(Booking.session_id == TrainingSession.id,
+                Booking.status == 'reserved', TrainingSession.ends_at <= func.clock_timestamp())
+                .correlate(TrainingSession).scalar_subquery().label('pending_attendance'),
 
             # Новые поля
             booked_count.label("booked_count"),
             (
-                TrainingSession.capacity - booked_count
+                case((bookable, TrainingSession.capacity - booked_count), else_=0)
             ).label("available_spots"),
         )
         .join(
