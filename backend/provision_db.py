@@ -41,6 +41,8 @@ def provision():
         raw.execute(sql.SQL("ALTER ROLE {} PASSWORD {}").format(sql.Identifier(app_user), sql.Literal(password)))
         raw.execute(sql.SQL("GRANT CONNECT ON DATABASE {} TO {}").format(sql.Identifier(url.database),sql.Identifier(app_user)))
         raw.execute(sql.SQL("GRANT USAGE ON SCHEMA public TO {}").format(sql.Identifier(app_user)))
+        # The startup guard reads migration history; only the owner may change it.
+        raw.execute(sql.SQL("GRANT SELECT ON TABLE public.schema_migrations TO {}").format(sql.Identifier(app_user)))
         for table in ("roles", "users", "staff", "services", "rooms", "staff_services", "sessions", "bookings", "login_attempts", "business_events"):
             raw.execute(sql.SQL("GRANT SELECT, INSERT, UPDATE, DELETE ON public.{} TO {}").format(sql.Identifier(table),sql.Identifier(app_user)))
         raw.execute(sql.SQL("GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO {}").format(sql.Identifier(app_user)))
